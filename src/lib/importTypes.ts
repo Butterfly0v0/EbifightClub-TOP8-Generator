@@ -16,6 +16,23 @@ export type ImportedPlayer = {
 
 export type ImportSource = 'startgg' | 'challonge' | 'parrygg'
 
+/** 一场赛事下的可导入项目（start.gg 的 event；Challonge 一场即一项）。 */
+export type ManagedEventChoice = {
+  id: string
+  title: string
+  detail: string
+  url: string
+}
+
+/** 查询「我的赛事」时的一场赛事。多个项目时由选择窗口再进一级。 */
+export type ManagedTournament = {
+  id: string
+  source: 'startgg' | 'challonge'
+  title: string
+  detail: string
+  events: ManagedEventChoice[]
+}
+
 export type TournamentImport = {
   source: ImportSource
   tournamentName: string

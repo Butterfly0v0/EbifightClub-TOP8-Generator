@@ -1,4 +1,4 @@
-import { assignTop8Slots, type TournamentImport } from './importTypes'
+import { assignTop8Slots, type ManagedTournament, type TournamentImport } from './importTypes'
 import { getChallongeApiKey } from './importTokens'
 
 type ChallongeParticipant = {
@@ -92,16 +92,8 @@ function challongeStateLabel(state: string | null | undefined): string {
   return state?.trim() || ''
 }
 
-export type ChallongeManagedEvent = {
-  id: string
-  source: 'challonge'
-  title: string
-  detail: string
-  url: string
-}
-
-/** 列出当前 API Key 账号下的 Challonge 赛事。 */
-export async function listMyChallongeTournaments(): Promise<ChallongeManagedEvent[]> {
+/** 列出当前 API Key 账号下的 Challonge 赛事。每场只有一个项目。 */
+export async function listMyChallongeTournaments(): Promise<ManagedTournament[]> {
   const apiKey = getChallongeApiKey()
   if (!apiKey) {
     throw new Error('请先填写 Challonge API Key（在 https://challonge.com/settings/developer 获取）')
@@ -129,14 +121,24 @@ export async function listMyChallongeTournaments(): Promise<ChallongeManagedEven
       tournament.participants_count && tournament.participants_count > 0
         ? `${tournament.participants_count} 人`
         : ''
+    const title = tournament.name?.trim() || tournament.url
+    const detail = [tournament.game_name, when, challongeStateLabel(tournament.state), count]
+      .filter(Boolean)
+      .join(' · ')
+    const id = `challonge-${tournament.subdomain ?? ''}-${tournament.url}`
     return {
-      id: `challonge-${tournament.subdomain ?? ''}-${tournament.url}`,
+      id,
       source: 'challonge' as const,
-      title: tournament.name?.trim() || tournament.url,
-      detail: [tournament.game_name, when, challongeStateLabel(tournament.state), count]
-        .filter(Boolean)
-        .join(' · '),
-      url: challongePublicUrl(tournament),
+      title,
+      detail,
+      events: [
+        {
+          id: `${id}-event`,
+          title,
+          detail,
+          url: challongePublicUrl(tournament),
+        },
+      ],
     }
   })
 }

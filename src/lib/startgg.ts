@@ -1,4 +1,4 @@
-import type { TournamentImport } from './importTypes'
+import type { ManagedEventChoice, ManagedTournament, TournamentImport } from './importTypes'
 import { getStartggToken } from './importTokens'
 import {
   applyStartggCharacters,
@@ -14,14 +14,6 @@ import {
 
 export { getStartggToken, setStartggToken } from './importTokens'
 export type { ImportedPlayer } from './importTypes'
-
-export type ManagedEvent = {
-  id: string
-  source: 'startgg' | 'challonge'
-  title: string
-  detail: string
-  url: string
-}
 
 type StartggAdminEvent = {
   id?: number
@@ -106,8 +98,25 @@ async function startggCurrentUserTournaments(query: string): Promise<StartggAdmi
   return body.data.currentUser.tournaments?.nodes ?? []
 }
 
-/** 列出当前 Token 账号管理的 start.gg 赛事项目，供填入导入框。 */
-export async function listMyStartggEvents(): Promise<ManagedEvent[]> {
+function eventDetail(event: StartggAdminEvent): string {
+  const game = event.videogame?.name?.trim()
+  const count = event.numEntrants && event.numEntrants > 0 ? `${event.numEntrants} 人` : ''
+  return [game, count].filter(Boolean).join(' · ')
+}
+
+function sameName(a: string, b: string): boolean {
+  const norm = (value: string) =>
+    value
+      .normalize('NFKD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\u4e00-\u9fff]+/g, '')
+  const left = norm(a)
+  return left !== '' && left === norm(b)
+}
+
+/** 列出当前 Token 账号管理的 start.gg 赛事。一场赛事下的项目放在 events 里。 */
+export async function listMyStartggTournaments(): Promise<ManagedTournament[]> {
   let nodes: StartggAdminTournament[]
   try {
     nodes = await startggCurrentUserTournaments(STARTGG_ADMIN_QUERY)
@@ -119,25 +128,41 @@ export async function listMyStartggEvents(): Promise<ManagedEvent[]> {
       throw err
     }
   }
-  const events: ManagedEvent[] = []
+  const tournaments: ManagedTournament[] = []
   for (const tournament of nodes) {
     const tournamentSlug = tournament.slug?.trim() || ''
+    if (!tournamentSlug) continue
+    const title = tournament.name?.trim() || 'start.gg 赛事'
     const when = formatUnixDate(tournament.startAt)
+    const events: ManagedEventChoice[] = []
     for (const event of tournament.events ?? []) {
       const eventSlug = event.slug?.trim()
-      if (!tournamentSlug || !eventSlug) continue
-      const game = event.videogame?.name?.trim()
-      const count = event.numEntrants && event.numEntrants > 0 ? `${event.numEntrants} 人` : ''
+      if (!eventSlug) continue
       events.push({
         id: `startgg-${event.id ?? eventSlug}`,
-        source: 'startgg',
-        title: event.name?.trim() || tournament.name?.trim() || 'start.gg 赛事',
-        detail: [tournament.name, game, when, count].filter(Boolean).join(' · '),
+        title: event.name?.trim() || '未命名项目',
+        detail: eventDetail(event),
         url: startggEventUrl(tournamentSlug, eventSlug),
       })
     }
+    if (events.length === 0) continue
+    const only = events.length === 1 ? events[0] : null
+    const gamePart = only?.detail.split(' · ')[0] ?? ''
+    const showEventName =
+      !!only && only.title !== title && only.title !== '未命名项目' && !sameName(only.title, gamePart)
+    const extra =
+      events.length > 1
+        ? `${events.length} 个项目`
+        : [showEventName ? only?.title : '', only?.detail ?? ''].filter(Boolean).join(' · ')
+    tournaments.push({
+      id: `startgg-t-${tournament.id ?? tournamentSlug}`,
+      source: 'startgg',
+      title,
+      detail: [when, extra].filter(Boolean).join(' · '),
+      events,
+    })
   }
-  return events
+  return tournaments
 }
 
 export function parseEventSlug(input: string): string {

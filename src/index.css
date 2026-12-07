@@ -1893,10 +1893,24 @@ label.check.inline-check {
   gap: 6px;
 }
 .preset-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  display: flex;
+  flex-direction: column;
   gap: 6px;
-  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.preset-row-top {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.preset-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .preset-name {
   overflow: hidden;
@@ -1905,33 +1919,79 @@ label.check.inline-check {
   font-size: 13px;
   font-weight: 600;
 }
+.preset-link {
+  font-size: 11px;
+  color: var(--muted);
+}
 .managed-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin: 4px 0 8px;
 }
+.managed-dialog {
+  width: min(520px, 100%);
+  max-height: min(720px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  padding: 16px 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+}
+.managed-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.managed-dialog-head h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+}
+.managed-dialog-hint {
+  margin: 10px 0 8px;
+}
 .managed-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 220px;
+  max-height: min(480px, calc(100vh - 180px));
   overflow: auto;
-  margin-bottom: 8px;
 }
 .managed-item {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--panel-2);
   color: var(--text);
   text-align: left;
   cursor: pointer;
+}
+.managed-item:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+.managed-item-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.managed-item-more {
+  flex: none;
+  font-size: 12px;
+  color: var(--accent-2);
 }
 .managed-item-title {
   font-size: 13px;
@@ -1962,6 +2022,12 @@ label.check.inline-check {
 .confirm-dialog h3 {
   margin: 0 0 8px;
   font-size: 16px;
+}
+.confirm-target {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
 }
 .confirm-dialog p {
   margin: 0 0 14px;

@@ -47,10 +47,14 @@ import {
   setParryggApiKey,
   setStartggToken,
 } from './lib/importTokens'
-import { listMyStartggEvents, type ManagedEvent } from './lib/startgg'
+import type { ManagedEventChoice, ManagedTournament } from './lib/importTypes'
+import { listMyStartggTournaments } from './lib/startgg'
 import {
+  assignPresetGame,
   capturePresetSettings,
+  clearPresetGame,
   loadUserPrefs,
+  presetForGame,
   subscribeUserPrefs,
   updateUserPrefs,
   type PosterPreset,
@@ -104,8 +108,15 @@ export default function App() {
   const [favoriteGameCodes, setFavoriteGameCodes] = useState<string[]>([])
   const [presets, setPresets] = useState<PosterPreset[]>([])
   const [presetName, setPresetName] = useState('')
+  const [presetLinkId, setPresetLinkId] = useState<string | null>(null)
+  const [presetLinkPending, setPresetLinkPending] = useState<{ presetId: string; gameCode: string } | null>(null)
+  const [presetUnlinkId, setPresetUnlinkId] = useState<string | null>(null)
   const [importConfirmOpen, setImportConfirmOpen] = useState(false)
-  const [managedEvents, setManagedEvents] = useState<ManagedEvent[] | null>(null)
+  const [importConfirmLabel, setImportConfirmLabel] = useState('')
+  const [managedOpen, setManagedOpen] = useState(false)
+  const [managedSource, setManagedSource] = useState<'startgg' | 'challonge' | null>(null)
+  const [managedTournaments, setManagedTournaments] = useState<ManagedTournament[]>([])
+  const [managedTournament, setManagedTournament] = useState<ManagedTournament | null>(null)
   const [managedError, setManagedError] = useState('')
   const [listing, setListing] = useState<'startgg' | 'challonge' | null>(null)
   const tokensTouched = useRef(false)
@@ -403,20 +414,30 @@ export default function App() {
         void loadLayoutLibrary(matchedGame.code).then(setLayoutLibrary)
       }
       const players = playerSlotsFromImport(result.players, chars)
-      setDoc((d) => ({
-        ...d,
-        tournamentName: result.tournamentName || d.tournamentName,
-        subtitle: result.eventName || d.subtitle,
-        date: result.date || d.date,
-        numEntrants:
-          result.numEntrants != null && result.numEntrants > 0
-            ? String(result.numEntrants)
-            : d.numEntrants,
-        gameCode: nextGame?.code ?? d.gameCode,
-        packId: nextGame && nextGame.code !== d.gameCode ? 'full' : d.packId,
-        teamMode: result.isTeam,
-        players,
-      }))
+      const linked = matchedGame ? presetForGame(presets, matchedGame.code) : undefined
+      setDoc((d) => {
+        const gameCode = nextGame?.code ?? d.gameCode
+        let packId = nextGame && nextGame.code !== d.gameCode ? 'full' : d.packId
+        if (linked && matchedGame && linked.settings.gameCode === matchedGame.code) {
+          const wanted = linked.settings.packId
+          if (matchedGame.packs.some((item) => item.id === wanted)) packId = wanted
+        }
+        return {
+          ...d,
+          ...(linked?.settings ?? {}),
+          tournamentName: result.tournamentName || d.tournamentName,
+          subtitle: result.eventName || d.subtitle,
+          date: result.date || d.date,
+          numEntrants:
+            result.numEntrants != null && result.numEntrants > 0
+              ? String(result.numEntrants)
+              : d.numEntrants,
+          gameCode,
+          packId,
+          teamMode: result.isTeam,
+          players,
+        }
+      })
       const filled = players.filter((p) => p.tag).length
       const from = sourceLabel(result.source) ?? '赛事'
       const charHint = result.isTeam
@@ -428,8 +449,9 @@ export default function App() {
         matchedGame && matchedGame.code !== doc.gameCode
           ? `已切换至 ${matchedGame.name} 素材。`
           : ''
+      const presetHint = linked ? `已自动使用预设「${linked.name}」。` : ''
       setStatus(
-        `已从 ${from} 导入 ${filled} ${result.isTeam ? '支队伍' : '名选手'}${result.numEntrants ? `（赛事 ${result.numEntrants} 人）` : ''}。${gameHint}${charHint}`,
+        `已从 ${from} 导入 ${filled} ${result.isTeam ? '支队伍' : '名选手'}${result.numEntrants ? `（赛事 ${result.numEntrants} 人）` : ''}。${gameHint}${presetHint}${charHint}`,
       )
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err))
@@ -441,25 +463,66 @@ export default function App() {
   const onImport = (e: FormEvent) => {
     e.preventDefault()
     if (!importUrl.trim() || busy) return
+    setImportConfirmLabel('')
     setImportConfirmOpen(true)
   }
 
+  const closeManaged = () => {
+    setManagedOpen(false)
+    setManagedTournament(null)
+  }
+
   const listManaged = async (source: 'startgg' | 'challonge') => {
-    setListing(source)
+    setManagedOpen(true)
+    setManagedSource(source)
+    setManagedTournament(null)
+    setManagedTournaments([])
     setManagedError('')
+    setListing(source)
     try {
-      const events = source === 'startgg' ? await listMyStartggEvents() : await listMyChallongeTournaments()
-      setManagedEvents(events)
-      if (events.length === 0) {
-        setManagedError(source === 'startgg' ? '这个 start.gg 账号下没有可导入的项目' : '这个 Challonge 账号下没有赛事')
+      const tournaments =
+        source === 'startgg' ? await listMyStartggTournaments() : await listMyChallongeTournaments()
+      setManagedTournaments(tournaments)
+      if (tournaments.length === 0) {
+        setManagedError(source === 'startgg' ? '这个 start.gg 账号下没有可导入的赛事' : '这个 Challonge 账号下没有赛事')
       }
     } catch (err: unknown) {
-      setManagedEvents([])
+      setManagedTournaments([])
       setManagedError(err instanceof Error ? err.message : String(err))
     } finally {
       setListing(null)
     }
   }
+
+  const fillManagedEvent = (tournament: ManagedTournament, event: ManagedEventChoice) => {
+    if (busy) return
+    setImportUrl(event.url)
+    const label =
+      event.title && event.title !== tournament.title ? `${tournament.title} · ${event.title}` : tournament.title
+    setImportConfirmLabel(label)
+    closeManaged()
+    setImportConfirmOpen(true)
+  }
+
+  const chooseManagedTournament = (tournament: ManagedTournament) => {
+    if (tournament.events.length > 1) {
+      setManagedTournament(tournament)
+      return
+    }
+    const event = tournament.events[0]
+    if (event) fillManagedEvent(tournament, event)
+  }
+
+  useEffect(() => {
+    if (!managedOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (managedTournament) setManagedTournament(null)
+      else closeManaged()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [managedOpen, managedTournament])
 
   const savePreset = () => {
     const name = presetName.trim()
@@ -470,6 +533,7 @@ export default function App() {
       name,
       updatedAt: new Date().toISOString(),
       settings: capturePresetSettings(doc),
+      linkedGameCode: existing?.linkedGameCode ?? '',
     }
     const next = existing
       ? presets.map((preset) => (preset.id === existing.id ? nextPreset : preset))
@@ -503,6 +567,28 @@ export default function App() {
     const next = presets.filter((preset) => preset.id !== id)
     setPresets(next)
     updateUserPrefs({ presets: next })
+  }
+
+  const gameLabel = (code: string) => catalog?.[code]?.name ?? code
+
+  const confirmPresetLink = () => {
+    if (!presetLinkPending) return
+    const next = assignPresetGame(presets, presetLinkPending.presetId, presetLinkPending.gameCode)
+    const name = presets.find((preset) => preset.id === presetLinkPending.presetId)?.name ?? '预设'
+    setPresets(next)
+    updateUserPrefs({ presets: next })
+    setPresetLinkPending(null)
+    setStatus(`已将预设「${name}」关联到「${gameLabel(presetLinkPending.gameCode)}」`)
+  }
+
+  const confirmPresetUnlink = () => {
+    if (!presetUnlinkId) return
+    const current = presets.find((preset) => preset.id === presetUnlinkId)
+    const next = clearPresetGame(presets, presetUnlinkId)
+    setPresets(next)
+    updateUserPrefs({ presets: next })
+    setPresetUnlinkId(null)
+    setStatus(current ? `已取消预设「${current.name}」的游戏关联` : '已取消关联')
   }
 
   const onLogo = (e: ChangeEvent<HTMLInputElement>) => {
@@ -730,7 +816,7 @@ export default function App() {
 
             <EditorSection title="预设" defaultOpen={false}>
               <p className="hint">
-                保存当前版式、配色、背景、Logo 和全局立绘大小。加载预设时会保留现在的赛事名称和选手名单。
+                保存当前版式、配色、背景、Logo 和全局立绘大小。加载预设时会保留现在的赛事名称和选手名单。关联游戏后，导入该游戏的赛事会自动使用这个预设；每个游戏只能关联一个预设。
               </p>
               <label>
                 预设名称
@@ -749,13 +835,39 @@ export default function App() {
                 <div className="preset-list">
                   {presets.map((preset) => (
                     <div key={preset.id} className="preset-row">
-                      <span className="preset-name">{preset.name}</span>
-                      <button type="button" className="ghost tiny" onClick={() => void applyPreset(preset)}>
-                        加载
-                      </button>
-                      <button type="button" className="ghost tiny danger" onClick={() => removePreset(preset.id)}>
-                        删除
-                      </button>
+                      <div className="preset-row-top">
+                        <span className="preset-name">{preset.name}</span>
+                        <span className="preset-link">
+                          {preset.linkedGameCode
+                            ? `已关联 ${gameLabel(preset.linkedGameCode)}`
+                            : '未关联游戏'}
+                        </span>
+                      </div>
+                      <div className="preset-row-actions">
+                        <button type="button" className="ghost tiny" onClick={() => void applyPreset(preset)}>
+                          加载
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost tiny"
+                          disabled={!catalog}
+                          onClick={() => {
+                            setGamePickerOpen(false)
+                            setPresetLinkPending(null)
+                            setPresetLinkId(preset.id)
+                          }}
+                        >
+                          关联游戏
+                        </button>
+                        {preset.linkedGameCode ? (
+                          <button type="button" className="ghost tiny" onClick={() => setPresetUnlinkId(preset.id)}>
+                            取消关联
+                          </button>
+                        ) : null}
+                        <button type="button" className="ghost tiny danger" onClick={() => removePreset(preset.id)}>
+                          删除
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1120,25 +1232,6 @@ export default function App() {
                 {listing === 'challonge' ? '查询中…' : '我的 Challonge 赛事'}
               </button>
             </div>
-            {managedError ? <p className="hint">{managedError}</p> : null}
-            {managedEvents && managedEvents.length > 0 ? (
-              <div className="managed-list" role="list">
-                {managedEvents.map((event) => (
-                  <button
-                    key={event.id}
-                    type="button"
-                    className="managed-item"
-                    onClick={() => {
-                      setImportUrl(event.url)
-                      setStatus(`已填入「${event.title}」，确认后即可导入。`)
-                    }}
-                  >
-                    <span className="managed-item-title">{event.title}</span>
-                    {event.detail ? <span className="managed-item-detail">{event.detail}</span> : null}
-                  </button>
-                ))}
-              </div>
-            ) : null}
             <p className="hint">
               Challonge 需已完赛；parry.gg 请用 standings 链接（…/_standings），无需 Key。填写的 Key 会记在本机数据目录，下次打开仍然有效。
             </p>
@@ -1184,6 +1277,28 @@ export default function App() {
         />
       ) : null}
 
+      {catalog && presetLinkId ? (
+        <GameAssetPickerModal
+          open
+          catalog={catalog}
+          initialGameCode={presets.find((preset) => preset.id === presetLinkId)?.linkedGameCode || doc.gameCode}
+          initialPackId={doc.packId}
+          title="关联游戏"
+          onClose={() => setPresetLinkId(null)}
+          onConfirm={(gameCode) => {
+            const presetId = presetLinkId
+            const preset = presets.find((item) => item.id === presetId)
+            if (!preset) return
+            if (preset.linkedGameCode === gameCode) {
+              setStatus(`预设「${preset.name}」已经关联了「${gameLabel(gameCode)}」`)
+              return
+            }
+            setPresetLinkPending({ presetId, gameCode })
+          }}
+          onFavoritesChange={setFavoriteGameCodes}
+        />
+      ) : null}
+
       {layoutEditorOpen && catalog ? (
         <LayoutEditor
           gameCode={doc.gameCode}
@@ -1202,6 +1317,158 @@ export default function App() {
         />
       ) : null}
 
+      {managedOpen ? (
+        <div
+          className="confirm-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeManaged()
+          }}
+        >
+          <div
+            className="managed-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="managed-picker-title"
+          >
+            <div className="managed-dialog-head">
+              {managedTournament ? (
+                <button type="button" className="ghost tiny" onClick={() => setManagedTournament(null)}>
+                  返回
+                </button>
+              ) : null}
+              <h3 id="managed-picker-title">
+                {managedTournament
+                  ? managedTournament.title
+                  : managedSource === 'challonge'
+                    ? '我的 Challonge 赛事'
+                    : '我的 start.gg 赛事'}
+              </h3>
+              <button type="button" className="ghost tiny" onClick={closeManaged}>
+                关闭
+              </button>
+            </div>
+            {managedTournament ? (
+              <p className="hint managed-dialog-hint">选择要导入的项目</p>
+            ) : (
+              <p className="hint managed-dialog-hint">点一场赛事即可导入。有多个项目时再选择具体项目。</p>
+            )}
+            {listing ? <p className="hint">查询中…</p> : null}
+            {managedError ? <p className="error">{managedError}</p> : null}
+            {!listing && !managedError && !managedTournament ? (
+              <div className="managed-list" role="list">
+                {managedTournaments.map((tournament) => (
+                  <button
+                    key={tournament.id}
+                    type="button"
+                    className="managed-item"
+                    onClick={() => chooseManagedTournament(tournament)}
+                  >
+                    <span className="managed-item-main">
+                      <span className="managed-item-title">{tournament.title}</span>
+                      {tournament.detail ? <span className="managed-item-detail">{tournament.detail}</span> : null}
+                    </span>
+                    {tournament.events.length > 1 ? <span className="managed-item-more">选择项目</span> : null}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {!listing && managedTournament ? (
+              <div className="managed-list" role="list">
+                {managedTournament.events.map((event) => (
+                  <button
+                    key={event.id}
+                    type="button"
+                    className="managed-item"
+                    onClick={() => fillManagedEvent(managedTournament, event)}
+                  >
+                    <span className="managed-item-main">
+                      <span className="managed-item-title">{event.title}</span>
+                      {event.detail ? <span className="managed-item-detail">{event.detail}</span> : null}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {presetLinkPending ? (
+        <div
+          className="confirm-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPresetLinkPending(null)
+          }}
+        >
+          <div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="preset-link-title">
+            <h3 id="preset-link-title">确认关联游戏</h3>
+            <p className="confirm-target">
+              {gameLabel(presetLinkPending.gameCode)}
+            </p>
+            <p>
+              {(() => {
+                const preset = presets.find((item) => item.id === presetLinkPending.presetId)
+                const displaced = presets.find(
+                  (item) =>
+                    item.id !== presetLinkPending.presetId && item.linkedGameCode === presetLinkPending.gameCode,
+                )
+                const previous =
+                  preset?.linkedGameCode && preset.linkedGameCode !== presetLinkPending.gameCode
+                    ? gameLabel(preset.linkedGameCode)
+                    : ''
+                return [
+                  `将预设「${preset?.name ?? ''}」关联到这个游戏。`,
+                  previous ? `此预设当前关联的是「${previous}」，确认后会改过来。` : '',
+                  displaced ? `预设「${displaced.name}」已关联这个游戏，确认后会取消它的关联。` : '',
+                  '每个游戏只能关联一个预设。',
+                ]
+                  .filter(Boolean)
+                  .join('')
+              })()}
+            </p>
+            <div className="confirm-actions">
+              <button type="button" className="ghost" onClick={() => setPresetLinkPending(null)}>
+                取消
+              </button>
+              <button type="button" className="primary" onClick={confirmPresetLink}>
+                确认关联
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {presetUnlinkId ? (
+        <div
+          className="confirm-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPresetUnlinkId(null)
+          }}
+        >
+          <div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="preset-unlink-title">
+            <h3 id="preset-unlink-title">取消关联</h3>
+            <p>
+              {(() => {
+                const preset = presets.find((item) => item.id === presetUnlinkId)
+                const gameName = preset?.linkedGameCode ? gameLabel(preset.linkedGameCode) : '当前游戏'
+                return `取消预设「${preset?.name ?? ''}」与「${gameName}」的关联？之后导入这个游戏不会再自动使用该预设。`
+              })()}
+            </p>
+            <div className="confirm-actions">
+              <button type="button" className="ghost" onClick={() => setPresetUnlinkId(null)}>
+                返回
+              </button>
+              <button type="button" className="primary" onClick={confirmPresetUnlink}>
+                取消关联
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {importConfirmOpen ? (
         <div
           className="confirm-backdrop"
@@ -1212,8 +1479,10 @@ export default function App() {
         >
           <div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="import-confirm-title">
             <h3 id="import-confirm-title">确认导入赛事</h3>
+            {importConfirmLabel ? <p className="confirm-target">{importConfirmLabel}</p> : null}
             <p>
-              导入会用这条链接里的名次覆盖当前赛事名称、日期、人数和选手信息。已经填好的内容会被替换。
+              {importConfirmLabel ? '即将导入上面这场赛事。' : '即将按这条链接导入。'}
+              导入会覆盖当前赛事名称、日期、人数和选手信息，已经填好的内容会被替换。
             </p>
             <div className="confirm-actions">
               <button type="button" className="ghost" onClick={() => setImportConfirmOpen(false)}>

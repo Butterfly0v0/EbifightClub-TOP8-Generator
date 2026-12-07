@@ -36,6 +36,8 @@ export type PosterPreset = {
   name: string
   updatedAt: string
   settings: PresetSettings
+  /** 导入到这个游戏时自动使用该预设。每个游戏最多一个预设。 */
+  linkedGameCode: string
 }
 
 export type UserPrefs = {
@@ -76,6 +78,7 @@ export function normalizeUserPrefs(raw: unknown): UserPrefs {
   const favoriteGameCodes = Array.isArray(source.favoriteGameCodes)
     ? [...new Set(source.favoriteGameCodes.filter((code): code is string => typeof code === 'string' && code.trim() !== ''))].slice(0, MAX_FAVORITES)
     : []
+  const seenGames = new Set<string>()
   const presets = Array.isArray(source.presets)
     ? source.presets
         .map((item) => {
@@ -84,11 +87,15 @@ export function normalizeUserPrefs(raw: unknown): UserPrefs {
           const name = asString(row.name).trim().slice(0, 40)
           const id = asString(row.id).trim()
           if (!name || !id || !row.settings || typeof row.settings !== 'object') return null
+          let linkedGameCode = asString(row.linkedGameCode).trim().slice(0, 40)
+          if (linkedGameCode && seenGames.has(linkedGameCode)) linkedGameCode = ''
+          if (linkedGameCode) seenGames.add(linkedGameCode)
           return {
             id: id.slice(0, 80),
             name,
             updatedAt: asString(row.updatedAt) || new Date(0).toISOString(),
             settings: row.settings,
+            linkedGameCode,
           }
         })
         .filter((item): item is PosterPreset => Boolean(item))
@@ -148,6 +155,26 @@ function queueWrite(snapshot: UserPrefs) {
       })
     })
     .catch(() => {})
+}
+
+export function presetForGame(presets: PosterPreset[], gameCode: string): PosterPreset | undefined {
+  const code = gameCode.trim()
+  if (!code) return undefined
+  return presets.find((preset) => preset.linkedGameCode === code)
+}
+
+/** 把游戏关联到这个预设，并取消其他预设对该游戏的关联。 */
+export function assignPresetGame(presets: PosterPreset[], presetId: string, gameCode: string): PosterPreset[] {
+  const code = gameCode.trim()
+  return presets.map((preset) => {
+    if (preset.id === presetId) return { ...preset, linkedGameCode: code }
+    if (code && preset.linkedGameCode === code) return { ...preset, linkedGameCode: '' }
+    return preset
+  })
+}
+
+export function clearPresetGame(presets: PosterPreset[], presetId: string): PosterPreset[] {
+  return presets.map((preset) => (preset.id === presetId ? { ...preset, linkedGameCode: '' } : preset))
 }
 
 export function updateUserPrefs(partial: Partial<UserPrefs>): void {
