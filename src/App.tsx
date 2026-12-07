@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import {
+  characterUrl,
   fetchCatalog,
   fetchGameCharacters,
   fetchPackConfig,
-  matchGame,
+  matchImportedGame,
   packImagePaths,
   prefetchPaths,
   skinCount,
@@ -20,7 +21,11 @@ import {
   PLAYER_ID_STYLES,
 } from './lib/slotStyles'
 import { MAX_PLAYER_CHARACTERS } from './lib/extraCharLayout'
-import { DEFAULT_IMAGE_FOCUS_X, DEFAULT_IMAGE_FOCUS_Y } from './lib/characterArt'
+import {
+  DEFAULT_IMAGE_FOCUS_X,
+  DEFAULT_IMAGE_FOCUS_Y,
+  defaultImageFocus,
+} from './lib/characterArt'
 import { ensureLayoutTexts } from './lib/layoutElements'
 import { effectivePosterSettings, layoutSettingsFromDef, type LayoutFieldOverrides } from './lib/layoutDefaults'
 import { ExtraCharLayoutEditor, PlayerIdLayoutEditor } from './components/SlotStyleConfigEditor'
@@ -33,12 +38,23 @@ import FontPicker from './components/FontPicker'
 import BoxStyleEditor from './components/BoxStyleEditor'
 import EditorSection from './components/EditorSection'
 import { defaultDoc, loadDocForGame, saveDoc } from './lib/storage'
+import { listMyChallongeTournaments } from './lib/challonge'
 import {
   getChallongeApiKey,
+  getParryggApiKey,
   getStartggToken,
   setChallongeApiKey,
+  setParryggApiKey,
   setStartggToken,
 } from './lib/importTokens'
+import { listMyStartggEvents, type ManagedEvent } from './lib/startgg'
+import {
+  capturePresetSettings,
+  loadUserPrefs,
+  subscribeUserPrefs,
+  updateUserPrefs,
+  type PosterPreset,
+} from './lib/userPrefs'
 import { playerSlotsFromImport } from './lib/buildDocFromImport'
 import { detectImportSource, importTournament } from './lib/tournamentImport'
 import { MAX_TEAM_MEMBERS, seedTeamMembers } from './lib/teamMode'
@@ -54,6 +70,7 @@ import type {
   CharacterDef,
   CharacterPick,
   CustomLayoutDef,
+  GameMeta,
   ExtraCharStyleId,
   HeaderStyleId,
   LayoutId,
@@ -83,6 +100,17 @@ export default function App() {
   const [importUrl, setImportUrl] = useState('')
   const [startggToken, setStartggTokenState] = useState(getStartggToken)
   const [challongeKey, setChallongeKeyState] = useState(getChallongeApiKey)
+  const [prefsReady, setPrefsReady] = useState(false)
+  const [favoriteGameCodes, setFavoriteGameCodes] = useState<string[]>([])
+  const [presets, setPresets] = useState<PosterPreset[]>([])
+  const [presetName, setPresetName] = useState('')
+  const [importConfirmOpen, setImportConfirmOpen] = useState(false)
+  const [managedEvents, setManagedEvents] = useState<ManagedEvent[] | null>(null)
+  const [managedError, setManagedError] = useState('')
+  const [listing, setListing] = useState<'startgg' | 'challonge' | null>(null)
+  const tokensTouched = useRef(false)
+  const tokenRef = useRef({ startgg: getStartggToken(), challonge: getChallongeApiKey() })
+  tokenRef.current = { startgg: startggToken, challonge: challongeKey }
   const [uiTheme, setUiTheme] = useState<UiTheme>(() => {
     const theme = resolveInitialTheme()
     applyTheme(theme)
@@ -92,6 +120,56 @@ export default function App() {
   const [layoutLibrary, setLayoutLibrary] = useState<CustomLayoutDef[]>([])
   const [gamePickerOpen, setGamePickerOpen] = useState(false)
   const detectedSource = useMemo(() => detectImportSource(importUrl), [importUrl])
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      const disk = await loadUserPrefs()
+      if (cancelled) return
+      const typed = tokenRef.current
+      const merged = {
+        ...disk,
+        startggToken: tokensTouched.current
+          ? typed.startgg.trim()
+          : disk.startggToken || getStartggToken(),
+        challongeApiKey: tokensTouched.current
+          ? typed.challonge.trim()
+          : disk.challongeApiKey || getChallongeApiKey(),
+        parryggApiKey: disk.parryggApiKey || getParryggApiKey(),
+      }
+      if (!tokensTouched.current) {
+        setStartggTokenState(merged.startggToken)
+        setChallongeKeyState(merged.challongeApiKey)
+        setStartggToken(merged.startggToken)
+        setChallongeApiKey(merged.challongeApiKey)
+      }
+      setParryggApiKey(merged.parryggApiKey)
+      updateUserPrefs(merged)
+      setPresets(merged.presets)
+      setFavoriteGameCodes(merged.favoriteGameCodes)
+      setPrefsReady(true)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => subscribeUserPrefs((prefs) => {
+    setFavoriteGameCodes(prefs.favoriteGameCodes)
+    setPresets(prefs.presets)
+  }), [])
+
+  useEffect(() => {
+    if (!prefsReady) return
+    const handle = window.setTimeout(() => {
+      const startgg = startggToken.trim()
+      const challonge = challongeKey.trim()
+      setStartggToken(startgg)
+      setChallongeApiKey(challonge)
+      updateUserPrefs({ startggToken: startgg, challongeApiKey: challonge })
+    }, 400)
+    return () => window.clearTimeout(handle)
+  }, [startggToken, challongeKey, prefsReady])
 
   const refreshLayoutLibrary = () => {
     void loadLayoutLibrary(doc.gameCode).then(setLayoutLibrary)
@@ -111,6 +189,13 @@ export default function App() {
   }
 
   const game = catalog?.[doc.gameCode] ?? null
+  const favoriteGames = useMemo(
+    () =>
+      favoriteGameCodes
+        .map((code) => catalog?.[code])
+        .filter((item): item is NonNullable<typeof item> => Boolean(item)),
+    [catalog, favoriteGameCodes],
+  )
   const activePackMeta = game?.packs.find((p) => p.id === doc.packId) ?? game?.packs[0] ?? null
   const baseLayout = useMemo(() => resolveDocLayout(doc), [doc.layoutId, doc.customLayout])
   const posterSettings = useMemo(() => effectivePosterSettings(doc), [doc])
@@ -303,18 +388,19 @@ export default function App() {
     }))
   }
 
-  const onImport = async (e: FormEvent) => {
-    e.preventDefault()
+  const runImport = async () => {
+    setImportConfirmOpen(false)
     setError('')
     setBusy(true)
     try {
       const result = await importTournament(importUrl)
-      const matchedGame = catalog ? matchGame(catalog, result.videogameName) : undefined
+      const matchedGame = catalog ? matchImportedGame(catalog, result) : undefined
       const nextGame = matchedGame ?? game
       let chars = characters
       if (matchedGame && matchedGame.code !== doc.gameCode) {
         chars = await fetchGameCharacters(matchedGame.code)
         setCharacters(chars)
+        void loadLayoutLibrary(matchedGame.code).then(setLayoutLibrary)
       }
       const players = playerSlotsFromImport(result.players, chars)
       setDoc((d) => ({
@@ -338,14 +424,85 @@ export default function App() {
         : result.source === 'startgg'
           ? '角色来自近期对局，可手动修正。'
           : '请手动核对/填写角色。'
+      const gameHint =
+        matchedGame && matchedGame.code !== doc.gameCode
+          ? `已切换至 ${matchedGame.name} 素材。`
+          : ''
       setStatus(
-        `已从 ${from} 导入 ${filled} ${result.isTeam ? '支队伍' : '名选手'}${result.numEntrants ? `（赛事 ${result.numEntrants} 人）` : ''}。${charHint}`,
+        `已从 ${from} 导入 ${filled} ${result.isTeam ? '支队伍' : '名选手'}${result.numEntrants ? `（赛事 ${result.numEntrants} 人）` : ''}。${gameHint}${charHint}`,
       )
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setBusy(false)
     }
+  }
+
+  const onImport = (e: FormEvent) => {
+    e.preventDefault()
+    if (!importUrl.trim() || busy) return
+    setImportConfirmOpen(true)
+  }
+
+  const listManaged = async (source: 'startgg' | 'challonge') => {
+    setListing(source)
+    setManagedError('')
+    try {
+      const events = source === 'startgg' ? await listMyStartggEvents() : await listMyChallongeTournaments()
+      setManagedEvents(events)
+      if (events.length === 0) {
+        setManagedError(source === 'startgg' ? '这个 start.gg 账号下没有可导入的项目' : '这个 Challonge 账号下没有赛事')
+      }
+    } catch (err: unknown) {
+      setManagedEvents([])
+      setManagedError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setListing(null)
+    }
+  }
+
+  const savePreset = () => {
+    const name = presetName.trim()
+    if (!name) return
+    const existing = presets.find((preset) => preset.name === name)
+    const nextPreset: PosterPreset = {
+      id: existing?.id ?? `preset-${Date.now().toString(36)}`,
+      name,
+      updatedAt: new Date().toISOString(),
+      settings: capturePresetSettings(doc),
+    }
+    const next = existing
+      ? presets.map((preset) => (preset.id === existing.id ? nextPreset : preset))
+      : [nextPreset, ...presets].slice(0, 40)
+    setPresets(next)
+    updateUserPrefs({ presets: next })
+    setStatus(`已保存预设「${name}」`)
+  }
+
+  const applyPreset = async (preset: PosterPreset) => {
+    const settings = preset.settings
+    if (docReady && settings.gameCode && settings.gameCode !== doc.gameCode) {
+      await saveDoc(doc)
+      const layouts = await loadLayoutLibrary(settings.gameCode)
+      setLayoutLibrary(layouts)
+    }
+    setDoc((current) => ({
+      ...current,
+      ...settings,
+      tournamentName: current.tournamentName,
+      subtitle: current.subtitle,
+      date: current.date,
+      numEntrants: current.numEntrants,
+      teamMode: current.teamMode,
+      players: current.players,
+    }))
+    setStatus(`已加载预设「${preset.name}」。赛事名称和选手名单保持不变。`)
+  }
+
+  const removePreset = (id: string) => {
+    const next = presets.filter((preset) => preset.id !== id)
+    setPresets(next)
+    updateUserPrefs({ presets: next })
   }
 
   const onLogo = (e: ChangeEvent<HTMLInputElement>) => {
@@ -546,7 +703,63 @@ export default function App() {
                 </span>
                 <span className="game-asset-picker-action">更换</span>
               </button>
-              <p className="hint">点击选择游戏与素材包，支持搜索筛选。</p>
+              {favoriteGames.length > 0 ? (
+                <div className="fav-game-row" aria-label="收藏的游戏">
+                  {favoriteGames.map((item) => (
+                    <button
+                      key={item.code}
+                      type="button"
+                      className={`fav-game-chip${item.code === doc.gameCode ? ' current' : ''}`}
+                      onClick={() => {
+                        const packId =
+                          item.code === doc.gameCode
+                            ? doc.packId
+                            : (item.packs.find((packMeta) => packMeta.id === 'full')?.id ??
+                              item.packs[0]?.id ??
+                              'full')
+                        onGameAssetConfirm(item.code, packId, 'archive')
+                      }}
+                    >
+                      {item.name}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <p className="hint">点击选择游戏与素材包。在列表里点星标可加入收藏，方便下次直接切换。</p>
+            </EditorSection>
+
+            <EditorSection title="预设" defaultOpen={false}>
+              <p className="hint">
+                保存当前版式、配色、背景、Logo 和全局立绘大小。加载预设时会保留现在的赛事名称和选手名单。
+              </p>
+              <label>
+                预设名称
+                <input
+                  value={presetName}
+                  placeholder="例如 周赛斗魂"
+                  onChange={(e) => setPresetName(e.target.value)}
+                />
+              </label>
+              <button type="button" className="ghost" disabled={!presetName.trim()} onClick={savePreset}>
+                保存当前设置
+              </button>
+              {presets.length === 0 ? (
+                <p className="hint">还没有预设。</p>
+              ) : (
+                <div className="preset-list">
+                  {presets.map((preset) => (
+                    <div key={preset.id} className="preset-row">
+                      <span className="preset-name">{preset.name}</span>
+                      <button type="button" className="ghost tiny" onClick={() => void applyPreset(preset)}>
+                        加载
+                      </button>
+                      <button type="button" className="ghost tiny danger" onClick={() => removePreset(preset.id)}>
+                        删除
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </EditorSection>
 
             <EditorSection title="版式">
@@ -832,6 +1045,8 @@ export default function App() {
                     player={player}
                     characters={characters}
                     pack={pack}
+                    game={game}
+                    packId={doc.packId}
                     gameCode={doc.gameCode}
                     teamMode={doc.teamMode}
                     onChange={(partial) => patchPlayer(index, partial)}
@@ -867,6 +1082,7 @@ export default function App() {
                   value={startggToken}
                   placeholder="限额时填写"
                   onChange={(e) => {
+                    tokensTouched.current = true
                     setStartggTokenState(e.target.value)
                     setStartggToken(e.target.value.trim())
                   }}
@@ -879,14 +1095,52 @@ export default function App() {
                   value={challongeKey}
                   placeholder="导入 Challonge 时必填"
                   onChange={(e) => {
+                    tokensTouched.current = true
                     setChallongeKeyState(e.target.value)
                     setChallongeApiKey(e.target.value.trim())
                   }}
                 />
               </label>
             </div>
+            <div className="managed-actions">
+              <button
+                type="button"
+                className="ghost tiny"
+                disabled={listing !== null || !startggToken.trim()}
+                onClick={() => void listManaged('startgg')}
+              >
+                {listing === 'startgg' ? '查询中…' : '我的 start.gg 赛事'}
+              </button>
+              <button
+                type="button"
+                className="ghost tiny"
+                disabled={listing !== null || !challongeKey.trim()}
+                onClick={() => void listManaged('challonge')}
+              >
+                {listing === 'challonge' ? '查询中…' : '我的 Challonge 赛事'}
+              </button>
+            </div>
+            {managedError ? <p className="hint">{managedError}</p> : null}
+            {managedEvents && managedEvents.length > 0 ? (
+              <div className="managed-list" role="list">
+                {managedEvents.map((event) => (
+                  <button
+                    key={event.id}
+                    type="button"
+                    className="managed-item"
+                    onClick={() => {
+                      setImportUrl(event.url)
+                      setStatus(`已填入「${event.title}」，确认后即可导入。`)
+                    }}
+                  >
+                    <span className="managed-item-title">{event.title}</span>
+                    {event.detail ? <span className="managed-item-detail">{event.detail}</span> : null}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <p className="hint">
-              Challonge 需已完赛；parry.gg 请用 standings 链接（…/_standings），无需 Key。
+              Challonge 需已完赛；parry.gg 请用 standings 链接（…/_standings），无需 Key。填写的 Key 会记在本机数据目录，下次打开仍然有效。
             </p>
           </div>
 
@@ -926,6 +1180,7 @@ export default function App() {
           title="选择游戏素材"
           onClose={() => setGamePickerOpen(false)}
           onConfirm={onGameAssetConfirm}
+          onFavoritesChange={setFavoriteGameCodes}
         />
       ) : null}
 
@@ -946,6 +1201,31 @@ export default function App() {
           }}
         />
       ) : null}
+
+      {importConfirmOpen ? (
+        <div
+          className="confirm-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setImportConfirmOpen(false)
+          }}
+        >
+          <div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="import-confirm-title">
+            <h3 id="import-confirm-title">确认导入赛事</h3>
+            <p>
+              导入会用这条链接里的名次覆盖当前赛事名称、日期、人数和选手信息。已经填好的内容会被替换。
+            </p>
+            <div className="confirm-actions">
+              <button type="button" className="ghost" onClick={() => setImportConfirmOpen(false)}>
+                取消
+              </button>
+              <button type="button" className="primary" onClick={() => void runImport()}>
+                继续导入
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -957,10 +1237,23 @@ function placementChoices(current: number): number[] {
   return [...base, current].sort((a, b) => a - b)
 }
 
+function pickArtSrc(
+  pick: CharacterPick | undefined,
+  game: GameMeta | null,
+  packId: string,
+  pack: PackConfig | null,
+): string {
+  if (pick?.customImageDataUrl) return pick.customImageDataUrl
+  if (game && pack && pick?.codename) return characterUrl(game, packId, pack, pick.codename, pick.skin)
+  return ''
+}
+
 function PlayerEditor({
   player,
   characters,
   pack,
+  game,
+  packId,
   gameCode,
   teamMode,
   onChange,
@@ -968,6 +1261,8 @@ function PlayerEditor({
   player: PlayerSlot
   characters: CharacterDef[]
   pack: PackConfig | null
+  game: GameMeta | null
+  packId: string
   gameCode: string
   teamMode: boolean
   onChange: (partial: Partial<PlayerSlot>) => void
@@ -1002,8 +1297,17 @@ function PlayerEditor({
     e.target.value = ''
   }
 
+  const summaryName = [player.prefix.trim(), player.tag.trim()].filter(Boolean).join('  ')
+
   return (
-    <article className="player">
+    <details className="player" open>
+      <summary className="player-summary">
+        <span className="player-summary-rank">{rankLabel(player.placement)}</span>
+        <span className={`player-summary-tag${summaryName ? '' : ' empty'}`}>
+          {summaryName || (teamMode ? '未填队名' : '未填选手名')}
+        </span>
+      </summary>
+      <div className="player-body">
       <header>
         <select
           className="player-place"
@@ -1043,6 +1347,8 @@ function PlayerEditor({
           members={player.members ?? []}
           characters={characters}
           pack={pack}
+          game={game}
+          packId={packId}
           gameCode={gameCode}
           onChange={(members) =>
             onChange({
@@ -1076,9 +1382,10 @@ function PlayerEditor({
                       return
                     }
                     setChar(i, {
-                      ...(current ?? { codename: '', skin: 0 }),
                       codename,
                       skin: 0,
+                      customImageDataUrl: current?.customImageDataUrl,
+                      artScale: current?.artScale,
                     })
                   }}
                 >
@@ -1095,7 +1402,12 @@ function PlayerEditor({
                   <select
                     value={String(current.skin)}
                     onChange={(e) =>
-                      setChar(i, { ...current, skin: Number(e.target.value) })
+                      setChar(i, {
+                        ...current,
+                        skin: Number(e.target.value),
+                        imageFocusX: undefined,
+                        imageFocusY: undefined,
+                      })
                     }
                   >
                     {Array.from({ length: skins }, (_, s) => (
@@ -1134,16 +1446,25 @@ function PlayerEditor({
                   />
                 </label>
               ) : null}
-              {hasCustom && current?.customImageDataUrl ? (
+              {hasArt && pickArtSrc(current, game, packId, pack) ? (
                 <CustomImageFocus
-                  src={current.customImageDataUrl}
-                  focusX={current.imageFocusX}
-                  focusY={current.imageFocusY}
+                  src={pickArtSrc(current, game, packId, pack)}
+                  focusX={current?.imageFocusX}
+                  focusY={current?.imageFocusY}
+                  defaultFocusX={defaultImageFocus(current, pack).x}
+                  defaultFocusY={defaultImageFocus(current, pack).y}
                   onChange={(imageFocusX, imageFocusY) =>
                     setChar(i, {
                       ...(current ?? { codename: '', skin: 0 }),
                       imageFocusX,
                       imageFocusY,
+                    })
+                  }
+                  onReset={() =>
+                    setChar(i, {
+                      ...(current ?? { codename: '', skin: 0 }),
+                      imageFocusX: hasCustom ? DEFAULT_IMAGE_FOCUS_X : undefined,
+                      imageFocusY: hasCustom ? DEFAULT_IMAGE_FOCUS_Y : undefined,
                     })
                   }
                 />
@@ -1203,7 +1524,8 @@ function PlayerEditor({
         ) : null}
       </div>
       ) : null}
-    </article>
+      </div>
+    </details>
   )
 }
 
@@ -1211,12 +1533,16 @@ function TeamMembersEditor({
   members,
   characters,
   pack,
+  game,
+  packId,
   gameCode,
   onChange,
 }: {
   members: TeamMember[]
   characters: CharacterDef[]
   pack: PackConfig | null
+  game: GameMeta | null
+  packId: string
   gameCode: string
   onChange: (members: TeamMember[]) => void
 }) {
@@ -1267,7 +1593,12 @@ function TeamMembersEditor({
                     setPick(index, null)
                     return
                   }
-                  setPick(index, { ...(pick ?? { codename: '', skin: 0 }), codename, skin: 0 })
+                  setPick(index, {
+                    codename,
+                    skin: 0,
+                    customImageDataUrl: pick?.customImageDataUrl,
+                    artScale: pick?.artScale,
+                  })
                 }}
               >
                 <option value="">队员角色</option>
@@ -1280,7 +1611,14 @@ function TeamMembersEditor({
               {pick?.codename && skins > 1 ? (
                 <select
                   value={String(pick.skin)}
-                  onChange={(e) => setPick(index, { ...pick, skin: Number(e.target.value) })}
+                  onChange={(e) =>
+                    setPick(index, {
+                      ...pick,
+                      skin: Number(e.target.value),
+                      imageFocusX: undefined,
+                      imageFocusY: undefined,
+                    })
+                  }
                 >
                   {Array.from({ length: skins }, (_, s) => (
                     <option key={s} value={s}>
@@ -1336,13 +1674,22 @@ function TeamMembersEditor({
                 </button>
               ) : null}
             </div>
-            {pick?.customImageDataUrl ? (
+            {pick && pickArtSrc(pick, game, packId, pack) ? (
               <CustomImageFocus
-                src={pick.customImageDataUrl}
+                src={pickArtSrc(pick, game, packId, pack)}
                 focusX={pick.imageFocusX}
                 focusY={pick.imageFocusY}
+                defaultFocusX={defaultImageFocus(pick, pack).x}
+                defaultFocusY={defaultImageFocus(pick, pack).y}
                 onChange={(imageFocusX, imageFocusY) =>
                   setPick(index, { ...pick, imageFocusX, imageFocusY })
+                }
+                onReset={() =>
+                  setPick(index, {
+                    ...pick,
+                    imageFocusX: pick.customImageDataUrl ? DEFAULT_IMAGE_FOCUS_X : undefined,
+                    imageFocusY: pick.customImageDataUrl ? DEFAULT_IMAGE_FOCUS_Y : undefined,
+                  })
                 }
               />
             ) : null}

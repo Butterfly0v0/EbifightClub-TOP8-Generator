@@ -352,13 +352,13 @@ function tokonLayout(): Layout['slots'] {
 
   return [
     slot(0, x0, y0, champW, champH, 0.42, 0.32, 32, 68, 4),
-    slot(1, xRight, y0, topW, topH, 0.38, 0.3, 22, 44, 4),
-    slot(2, xRight + topW + gap, y0, topW, topH, 0.38, 0.3, 22, 44, 4),
-    slot(3, xRight + (topW + gap) * 2, y0, topW, topH, 0.38, 0.3, 22, 44, 4),
-    slot(4, xRight, y0 + topH + gap, botW, botH, 0.38, 0.32, 18, 36, 4),
-    slot(5, xRight + botW + gap, y0 + topH + gap, botW, botH, 0.38, 0.32, 18, 36, 4),
-    slot(6, xRight + (botW + gap) * 2, y0 + topH + gap, botW, botH, 0.38, 0.32, 18, 36, 4),
-    slot(7, xRight + (botW + gap) * 3, y0 + topH + gap, botW, botH, 0.38, 0.32, 18, 36, 4),
+    slot(1, xRight, y0, topW, topH, 0.42, 0.32, 22, 44, 4),
+    slot(2, xRight + topW + gap, y0, topW, topH, 0.42, 0.32, 22, 44, 4),
+    slot(3, xRight + (topW + gap) * 2, y0, topW, topH, 0.42, 0.32, 22, 44, 4),
+    slot(4, xRight, y0 + topH + gap, botW, botH, 0.42, 0.32, 18, 36, 4),
+    slot(5, xRight + botW + gap, y0 + topH + gap, botW, botH, 0.42, 0.32, 18, 36, 4),
+    slot(6, xRight + (botW + gap) * 2, y0 + topH + gap, botW, botH, 0.42, 0.32, 18, 36, 4),
+    slot(7, xRight + (botW + gap) * 3, y0 + topH + gap, botW, botH, 0.42, 0.32, 18, 36, 4),
   ]
 }
 

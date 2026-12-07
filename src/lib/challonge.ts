@@ -62,6 +62,85 @@ function parseTagName(name: string): { tag: string; prefix: string } {
   return { tag: trimmed, prefix: '' }
 }
 
+type ChallongeIndexTournament = {
+  name: string
+  url: string
+  full_challonge_url?: string | null
+  subdomain?: string | null
+  game_name?: string | null
+  state?: string | null
+  started_at?: string | null
+  completed_at?: string | null
+  participants_count?: number | null
+}
+
+function challongePublicUrl(tournament: ChallongeIndexTournament): string {
+  const full = tournament.full_challonge_url?.trim()
+  if (full) return full
+  const slug = tournament.url?.trim()
+  if (!slug) return ''
+  const sub = tournament.subdomain?.trim()
+  if (sub) return `https://${sub}.challonge.com/${slug}`
+  return `https://challonge.com/${slug}`
+}
+
+function challongeStateLabel(state: string | null | undefined): string {
+  if (state === 'complete') return '已完赛'
+  if (state === 'underway') return '进行中'
+  if (state === 'awaiting_review') return '待审核'
+  if (state === 'pending') return '未开始'
+  return state?.trim() || ''
+}
+
+export type ChallongeManagedEvent = {
+  id: string
+  source: 'challonge'
+  title: string
+  detail: string
+  url: string
+}
+
+/** 列出当前 API Key 账号下的 Challonge 赛事。 */
+export async function listMyChallongeTournaments(): Promise<ChallongeManagedEvent[]> {
+  const apiKey = getChallongeApiKey()
+  if (!apiKey) {
+    throw new Error('请先填写 Challonge API Key（在 https://challonge.com/settings/developer 获取）')
+  }
+  const qs = new URLSearchParams({ api_key: apiKey, state: 'all' })
+  const res = await fetch(`/api/challonge/v1/tournaments.json?${qs}`)
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      throw new Error('Challonge API Key 无效')
+    }
+    throw new Error(`Challonge 请求失败（${res.status}）`)
+  }
+  const body = (await res.json()) as Array<{ tournament?: ChallongeIndexTournament }>
+  const rows = (Array.isArray(body) ? body : [])
+    .map((row) => row.tournament)
+    .filter((tournament): tournament is ChallongeIndexTournament => Boolean(tournament?.url))
+  rows.sort((a, b) => {
+    const at = Date.parse(a.completed_at || a.started_at || '') || 0
+    const bt = Date.parse(b.completed_at || b.started_at || '') || 0
+    return bt - at
+  })
+  return rows.slice(0, 40).map((tournament) => {
+    const when = formatDate(tournament.completed_at ?? tournament.started_at)
+    const count =
+      tournament.participants_count && tournament.participants_count > 0
+        ? `${tournament.participants_count} 人`
+        : ''
+    return {
+      id: `challonge-${tournament.subdomain ?? ''}-${tournament.url}`,
+      source: 'challonge' as const,
+      title: tournament.name?.trim() || tournament.url,
+      detail: [tournament.game_name, when, challongeStateLabel(tournament.state), count]
+        .filter(Boolean)
+        .join(' · '),
+      url: challongePublicUrl(tournament),
+    }
+  })
+}
+
 function formatDate(raw: string | null | undefined): string {
   if (!raw) return ''
   const d = new Date(raw)

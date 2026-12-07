@@ -39,7 +39,7 @@ export type CharacterPick = {
   customImageDataUrl?: string
   /** 立绘缩放，1 为默认；越大越充满选手框 */
   artScale?: number
-  /** 自定义图焦点（图上归一化坐标，0–1）；仅 customImageDataUrl 有值时生效 */
+  /** 立绘焦点（图上归一化坐标，0–1）；有值时覆盖素材包 eyesight */
   imageFocusX?: number
   imageFocusY?: number
 }

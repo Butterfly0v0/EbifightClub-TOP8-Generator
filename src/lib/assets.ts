@@ -189,13 +189,93 @@ export function matchCharacter(
   )
 }
 
+/** 去掉长音符号等，便于「Tōkon」对上赛事平台的「Tokon」。 */
+export function normalizeGameKey(value: string): string {
+  return value
+    .trim()
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function keyTokens(value: string): string[] {
+  return normalizeGameKey(value).split(' ').filter(Boolean)
+}
+
+function hasAllTokens(haystack: string[], needle: string[]): boolean {
+  if (needle.length === 0) return false
+  const set = new Set(haystack)
+  return needle.every((token) => set.has(token))
+}
+
+/** 目录名和赛事平台不一致时的别名；优先匹配更长的。 */
+const GAME_ALIASES: Record<string, string[]> = {
+  mtfs: [
+    'marvel tokon fighting souls',
+    'marvel tokun fighting souls',
+    'marvel tokon',
+    'tokon fighting souls',
+    'fighting souls',
+    'tokon',
+    '漫威斗魂',
+    '斗魂',
+  ],
+}
+
 export function matchGame(catalog: Catalog, smashggName: string): GameMeta | undefined {
-  const n = smashggName.trim().toLowerCase()
+  const query = normalizeGameKey(smashggName)
+  if (!query) return undefined
+  const queryTokens = query.split(' ').filter(Boolean)
   const games = Object.values(catalog)
-  return (
-    games.find((g) => g.name.toLowerCase() === n) ??
-    games.find((g) => g.name.toLowerCase().includes(n) || n.includes(g.name.toLowerCase()))
-  )
+
+  const exact =
+    games.find((g) => normalizeGameKey(g.name) === query) ??
+    games.find((g) => g.code.toLowerCase() === query)
+  if (exact) return exact
+
+  let bestAlias: { game: GameMeta; score: number } | undefined
+  for (const game of games) {
+    for (const alias of GAME_ALIASES[game.code] ?? []) {
+      const aliasKey = normalizeGameKey(alias)
+      const aliasTokens = aliasKey.split(' ').filter(Boolean)
+      if (aliasTokens.length === 0) continue
+      if (aliasKey === query || hasAllTokens(queryTokens, aliasTokens)) {
+        const score = aliasKey.length
+        if (!bestAlias || score > bestAlias.score) bestAlias = { game, score }
+      }
+    }
+  }
+  if (bestAlias) return bestAlias.game
+
+  let bestName: { game: GameMeta; score: number } | undefined
+  for (const game of games) {
+    const nameKey = normalizeGameKey(game.name)
+    const nameTokens = keyTokens(game.name)
+    if (nameTokens.length === 0) continue
+    const queryHasName = hasAllTokens(queryTokens, nameTokens)
+    const nameHasQuery =
+      queryTokens.length >= 2 && nameTokens.length >= 2 && hasAllTokens(nameTokens, queryTokens)
+    if (!queryHasName && !nameHasQuery) continue
+    const score = Math.min(query.length, nameKey.length)
+    if (!bestName || score > bestName.score) bestName = { game, score }
+  }
+  return bestName?.game
+}
+
+export function matchImportedGame(
+  catalog: Catalog,
+  imported: { videogameName?: string; eventName?: string; tournamentName?: string },
+): GameMeta | undefined {
+  for (const key of [imported.videogameName, imported.eventName, imported.tournamentName]) {
+    if (!key?.trim()) continue
+    const hit = matchGame(catalog, key)
+    if (hit) return hit
+  }
+  return undefined
 }
 
 export const FEATURED_GAMES = ['sf6', 'ggst', 'tekken8', 'gbvsr', 'riotpl', 'ssbu', 'sfv', 'kofxv']

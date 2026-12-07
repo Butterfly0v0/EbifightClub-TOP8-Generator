@@ -6,6 +6,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import path from 'node:path'
+import type { ServerResponse } from 'node:http'
 import type { Connect, PreviewServer, ViteDevServer } from 'vite'
 import {
   buildTop8DocFromApiRequest,
@@ -58,13 +59,13 @@ function readJsonBody(req: Connect.IncomingMessage): Promise<unknown> {
   })
 }
 
-function json(res: Connect.ServerResponse, status: number, body: unknown) {
+function json(res: ServerResponse, status: number, body: unknown) {
   res.statusCode = status
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.end(JSON.stringify(body))
 }
 
-function text(res: Connect.ServerResponse, status: number, body: string) {
+function text(res: ServerResponse, status: number, body: string) {
   res.statusCode = status
   res.setHeader('Content-Type', 'text/plain; charset=utf-8')
   res.end(body)
@@ -217,7 +218,7 @@ async function buildDocFromTournamentUrl(body: RenderFromUrlBody) {
 }
 
 async function runRenderJob(
-  res: Connect.ServerResponse,
+  res: ServerResponse,
   req: Connect.IncomingMessage,
   fallbackPort: number,
   doc: JobRecord['doc'],

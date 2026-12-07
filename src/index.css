@@ -481,9 +481,62 @@ input[type="color"] {
   background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: 12px;
-  padding: 10px;
   min-width: 0;
   overflow: hidden;
+}
+.player[open] {
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--line) 60%, transparent);
+}
+.player-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  user-select: none;
+  min-width: 0;
+}
+.player-summary::-webkit-details-marker {
+  display: none;
+}
+.player-summary::before {
+  content: '▸';
+  display: inline-block;
+  flex: none;
+  margin-right: 2px;
+  transition: transform 0.15s ease;
+  font-size: 10px;
+  color: var(--muted);
+}
+.player[open] > .player-summary::before {
+  transform: rotate(90deg);
+}
+.player-summary-rank {
+  flex: none;
+  min-width: 2.4rem;
+  font-family: "Bebas Neue", Impact, sans-serif;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  color: var(--accent-2);
+  line-height: 1;
+}
+.player-summary-tag {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+.player-summary-tag.empty {
+  font-weight: 500;
+  color: var(--muted);
+}
+.player-body {
+  padding: 10px 10px 10px;
+  border-top: 1px solid var(--line);
 }
 .player header {
   display: grid;
@@ -578,6 +631,14 @@ input[type="color"] {
   cursor: grab;
   touch-action: none;
   user-select: none;
+  background-color: #1a1a22;
+  background-image:
+    linear-gradient(45deg, #2a2a34 25%, transparent 25%),
+    linear-gradient(-45deg, #2a2a34 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #2a2a34 75%),
+    linear-gradient(-45deg, transparent 75%, #2a2a34 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
 .custom-focus-inner:active {
   cursor: grabbing;
@@ -1693,17 +1754,26 @@ label.check.inline-check {
   overflow: auto;
 }
 .game-picker-card {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 10px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--panel-2);
   color: var(--text);
-  cursor: pointer;
   transition: border-color 0.15s, transform 0.15s, background 0.15s;
+}
+.game-picker-card-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 }
 .game-picker-card:hover,
 .game-picker-card.current {
@@ -1734,6 +1804,175 @@ label.check.inline-check {
   font-weight: 600;
   text-align: center;
   line-height: 1.25;
+}
+.game-picker-star {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+}
+.game-picker-star.on {
+  color: #f5c518;
+}
+.game-picker-favs {
+  padding: 0 16px;
+}
+.game-picker-favs-label {
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.game-picker-favs-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.game-picker-fav {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+  padding: 6px 10px 6px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+}
+.game-picker-fav.current {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+.game-picker-fav img,
+.game-picker-fav .game-picker-logo,
+.game-picker-fav .game-picker-logo-fallback {
+  width: 36px;
+  height: 24px;
+}
+.game-picker-fav span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+.fav-game-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fav-game-chip {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--text);
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.fav-game-chip.current {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  color: var(--accent-2);
+}
+.preset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.preset-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  align-items: center;
+}
+.preset-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+.managed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+.managed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow: auto;
+  margin-bottom: 8px;
+}
+.managed-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.managed-item-title {
+  font-size: 13px;
+  font-weight: 700;
+}
+.managed-item-detail {
+  font-size: 11px;
+  color: var(--muted);
+}
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 240;
+  background: rgba(0, 0, 0, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+.confirm-dialog {
+  width: min(420px, 100%);
+  padding: 18px 18px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+}
+.confirm-dialog h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.confirm-dialog p {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 .game-picker-empty {
   grid-column: 1 / -1;

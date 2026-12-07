@@ -1,4 +1,4 @@
-import { matchCharacter, matchGame } from './assets'
+import { matchCharacter, matchImportedGame } from './assets'
 import { buildTop8DocFromApiRequest, type Top8ApiPlayer, type Top8ApiRequest } from './top8Api'
 import type { ImportedPlayer, TournamentImport } from './importTypes'
 import { MAX_TEAM_MEMBERS } from './teamMode'
@@ -51,9 +51,7 @@ export function buildTop8DocFromImport(
   overrides: ImportDocOverrides = {},
 ): Promise<{ doc: Top8Doc; gameCode: string; matchedGameName: string }> {
   return (async () => {
-    const matched = imported.videogameName
-      ? matchGame(catalog, imported.videogameName)
-      : undefined
+    const matched = matchImportedGame(catalog, imported)
     const gameCode =
       (overrides.gameCode?.trim() || matched?.code || 'sf6').trim() || 'sf6'
     const game = catalog[gameCode]

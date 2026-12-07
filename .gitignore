@@ -13,6 +13,10 @@ dist
 dist-ssr
 *.local
 
+# Desktop app (Electron) output
+release/
+electron/server-bundle.cjs
+
 # Env / secrets
 .env
 .env.*

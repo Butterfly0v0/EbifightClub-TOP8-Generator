@@ -1,4 +1,4 @@
-import { readImageFile } from './imageFile'
+import { mimeFromDataUrl, readImageFile } from './imageFile'
 
 export function isUserAssetPath(src: string): boolean {
   return src.startsWith('/user-assets/')
@@ -28,8 +28,9 @@ export async function saveUserImage(
 ): Promise<string> {
   const maxEdge = opts.maxEdge ?? 1920
   const quality = opts.quality ?? 0.86
-  const mime = opts.mime ?? 'image/jpeg'
-  const dataUrl = await readImageFile(file, { maxEdge, quality, mime })
+  const encoded = await readImageFile(file, { maxEdge, quality, mime: opts.mime })
+  const dataUrl = encoded.dataUrl
+  const mime = encoded.mime
 
   try {
     const res = await fetch('/api/user-assets/upload', {
@@ -66,7 +67,7 @@ export async function saveUserImageFromDataUrl(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         data: dataUrl,
-        mime: opts.mime ?? 'image/jpeg',
+        mime: opts.mime ?? mimeFromDataUrl(dataUrl) ?? 'image/jpeg',
         prefix: opts.prefix ?? 'asset',
         gameCode: opts.gameCode ?? 'shared',
       }),

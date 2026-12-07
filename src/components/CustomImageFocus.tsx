@@ -10,13 +10,26 @@ type Props = {
   src: string
   focusX?: number
   focusY?: number
+  defaultFocusX?: number
+  defaultFocusY?: number
+  label?: string
   onChange: (focusX: number, focusY: number) => void
+  onReset?: () => void
 }
 
-export default function CustomImageFocus({ src, focusX, focusY, onChange }: Props) {
+export default function CustomImageFocus({
+  src,
+  focusX,
+  focusY,
+  defaultFocusX = DEFAULT_IMAGE_FOCUS_X,
+  defaultFocusY = DEFAULT_IMAGE_FOCUS_Y,
+  label = '拖动图钉调整立绘焦点',
+  onChange,
+  onReset,
+}: Props) {
   const innerRef = useRef<HTMLDivElement>(null)
-  const fx = clampImageFocus(focusX, DEFAULT_IMAGE_FOCUS_X)
-  const fy = clampImageFocus(focusY, DEFAULT_IMAGE_FOCUS_Y)
+  const fx = clampImageFocus(focusX, defaultFocusX)
+  const fy = clampImageFocus(focusY, defaultFocusY)
 
   const applyFromClient = useCallback(
     (clientX: number, clientY: number) => {
@@ -24,11 +37,11 @@ export default function CustomImageFocus({ src, focusX, focusY, onChange }: Prop
       if (!inner) return
       const rect = inner.getBoundingClientRect()
       if (rect.width <= 0 || rect.height <= 0) return
-      const x = clampImageFocus((clientX - rect.left) / rect.width, DEFAULT_IMAGE_FOCUS_X)
-      const y = clampImageFocus((clientY - rect.top) / rect.height, DEFAULT_IMAGE_FOCUS_Y)
+      const x = clampImageFocus((clientX - rect.left) / rect.width, defaultFocusX)
+      const y = clampImageFocus((clientY - rect.top) / rect.height, defaultFocusY)
       onChange(Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000)
     },
-    [onChange],
+    [defaultFocusX, defaultFocusY, onChange],
   )
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -44,7 +57,7 @@ export default function CustomImageFocus({ src, focusX, focusY, onChange }: Prop
 
   return (
     <div className="custom-focus">
-      <div className="custom-focus-label">拖动图钉调整自定义图焦点</div>
+      <div className="custom-focus-label">{label}</div>
       <div className="custom-focus-stage">
         <div
           ref={innerRef}
@@ -85,7 +98,10 @@ export default function CustomImageFocus({ src, focusX, focusY, onChange }: Prop
       <button
         type="button"
         className="ghost tiny"
-        onClick={() => onChange(DEFAULT_IMAGE_FOCUS_X, DEFAULT_IMAGE_FOCUS_Y)}
+        onClick={() => {
+          if (onReset) onReset()
+          else onChange(defaultFocusX, defaultFocusY)
+        }}
       >
         重置焦点
       </button>

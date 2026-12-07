@@ -17,17 +17,58 @@ export function eyesightOf(pack: PackConfig, codename: string, skin: number): Po
   return pack.eyesights?.[codename]?.[String(skin)] ?? pack.eyesights?.[codename]?.['0']
 }
 
-/** 自定义图用 imageFocus；素材包用 eyesight。返回图上的像素点。 */
+function packImageSize(pack: PackConfig, codename: string, skin: number): Point | undefined {
+  return pack.image_sizes?.[codename]?.[String(skin)] ?? pack.image_sizes?.[codename]?.['0']
+}
+
+export function hasImageFocusOverride(pick: CharacterPick | undefined): boolean {
+  return (
+    (typeof pick?.imageFocusX === 'number' && Number.isFinite(pick.imageFocusX)) ||
+    (typeof pick?.imageFocusY === 'number' && Number.isFinite(pick.imageFocusY))
+  )
+}
+
+/** 未手动设焦点时的默认位置：自定义图用固定值，素材包用 eyesight。 */
+export function defaultImageFocus(
+  pick: CharacterPick | undefined,
+  pack: PackConfig | null,
+): { x: number; y: number } {
+  if (pick?.customImageDataUrl || !pick?.codename || !pack) {
+    return { x: DEFAULT_IMAGE_FOCUS_X, y: DEFAULT_IMAGE_FOCUS_Y }
+  }
+  const eyes = eyesightOf(pack, pick.codename, pick.skin)
+  const size = packImageSize(pack, pick.codename, pick.skin)
+  if (eyes && size && size.x > 0 && size.y > 0) {
+    return {
+      x: clampImageFocus(eyes.x / size.x, DEFAULT_IMAGE_FOCUS_X),
+      y: clampImageFocus(eyes.y / size.y, DEFAULT_IMAGE_FOCUS_Y),
+    }
+  }
+  return { x: DEFAULT_IMAGE_FOCUS_X, y: DEFAULT_IMAGE_FOCUS_Y }
+}
+
+export function resolveImageFocus(
+  pick: CharacterPick | undefined,
+  pack: PackConfig | null,
+): { x: number; y: number } {
+  const fallback = defaultImageFocus(pick, pack)
+  if (!hasImageFocusOverride(pick)) return fallback
+  return {
+    x: clampImageFocus(pick?.imageFocusX, fallback.x),
+    y: clampImageFocus(pick?.imageFocusY, fallback.y),
+  }
+}
+
+/** 自定义图、或手动调过的素材包立绘用 imageFocus；否则用素材包 eyesight。 */
 export function resolvePickEyes(
   pick: CharacterPick | undefined,
   pack: PackConfig | null,
   img: { width: number; height: number },
 ): Point | undefined {
   if (!pick) return undefined
-  if (pick.customImageDataUrl) {
-    const fx = clampImageFocus(pick.imageFocusX, DEFAULT_IMAGE_FOCUS_X)
-    const fy = clampImageFocus(pick.imageFocusY, DEFAULT_IMAGE_FOCUS_Y)
-    return { x: img.width * fx, y: img.height * fy }
+  if (pick.customImageDataUrl || hasImageFocusOverride(pick)) {
+    const { x, y } = resolveImageFocus(pick, pack)
+    return { x: img.width * x, y: img.height * y }
   }
   if (!pick.codename || !pack) return undefined
   return eyesightOf(pack, pick.codename, pick.skin)
