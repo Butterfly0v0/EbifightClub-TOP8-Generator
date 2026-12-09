@@ -30,6 +30,13 @@ import { ensureLayoutTexts } from './lib/layoutElements'
 import { effectivePosterSettings, layoutSettingsFromDef, type LayoutFieldOverrides } from './lib/layoutDefaults'
 import { ExtraCharLayoutEditor, PlayerIdLayoutEditor } from './components/SlotStyleConfigEditor'
 import { collectImages, renderTop8 } from './lib/render'
+import {
+  EXPORT_RESOLUTIONS,
+  exportPixelSize,
+  loadExportResolution,
+  saveExportResolution,
+  type ExportResolutionId,
+} from './lib/exportResolution'
 import { buildTop8TweetText, copyTextToClipboard, downloadTweetText } from './lib/top8Tweet'
 import { rankLabel } from './lib/rank'
 import { saveUserImage } from './lib/userAssets'
@@ -101,6 +108,7 @@ export default function App() {
   const [prefetch, setPrefetch] = useState({ done: 0, total: 0, running: false })
   const prefetchedPackKeys = useRef(new Set<string>())
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [exportResolution, setExportResolution] = useState<ExportResolutionId>(loadExportResolution)
   const [importUrl, setImportUrl] = useState('')
   const [startggToken, setStartggTokenState] = useState(getStartggToken)
   const [challongeKey, setChallongeKeyState] = useState(getChallongeApiKey)
@@ -615,33 +623,59 @@ export default function App() {
     e.target.value = ''
   }
 
-  const downloadCanvas = (canvas: HTMLCanvasElement, localeTag: string) => {
-    const link = document.createElement('a')
-    const safe = (doc.tournamentName || 'top8').replace(/[\\/:*?"<>|]+/g, '_')
-    link.download = `${safe}-TOP8${localeTag}.png`
-    link.href = canvas.toDataURL('image/png')
-    link.click()
+  const renderExportCanvas = (posterLocale?: 'en') => {
+    const size = exportPixelSize(layout.width, layout.height, exportResolution)
+    const canvas = document.createElement('canvas')
+    canvas.width = size.width
+    canvas.height = size.height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('无法创建导出画布')
+    ctx.setTransform(size.scale, 0, 0, size.scale, 0, 0)
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    renderTop8(
+      ctx,
+      posterLocale ? { ...doc, posterLocale } : doc,
+      layout,
+      pack,
+      images,
+      characters,
+    )
+    return { canvas, size }
+  }
+
+  const downloadCanvas = (canvas: HTMLCanvasElement, localeTag: string, sizeLabel: string) => {
+    return new Promise<void>((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          reject(new Error('导出 PNG 失败'))
+          return
+        }
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        const safe = (doc.tournamentName || 'top8').replace(/[\\/:*?"<>|]+/g, '_')
+        link.download = `${safe}-TOP8-${sizeLabel}${localeTag}.png`
+        link.href = url
+        link.click()
+        window.setTimeout(() => URL.revokeObjectURL(url), 1500)
+        resolve()
+      }, 'image/png')
+    })
   }
 
   const exportPng = async () => {
     await waitForFonts([doc.titleFontId, doc.playerFontId, doc.rankFontId])
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    if (ctx) renderTop8(ctx, doc, layout, pack, images, characters)
-    downloadCanvas(canvas, doc.posterLocale === 'en' ? '-EN' : '')
+    const { canvas, size } = renderExportCanvas()
+    await downloadCanvas(canvas, doc.posterLocale === 'en' ? '-EN' : '', size.label)
+    setStatus(`已导出 ${size.label}（${size.width}×${size.height}）`)
   }
 
   /** 不改预览语言，离屏渲染英文版并下载 */
   const exportEnglishPng = async () => {
     await waitForFonts([doc.titleFontId, doc.playerFontId, doc.rankFontId])
-    const off = document.createElement('canvas')
-    off.width = layout.width
-    off.height = layout.height
-    const ctx = off.getContext('2d')
-    if (!ctx) return
-    renderTop8(ctx, { ...doc, posterLocale: 'en' }, layout, pack, images, characters)
-    downloadCanvas(off, '-EN')
+    const { canvas, size } = renderExportCanvas('en')
+    await downloadCanvas(canvas, '-EN', size.label)
+    setStatus(`已导出英文 ${size.label}（${size.width}×${size.height}）`)
   }
 
   const exportTweetText = async () => {
@@ -712,6 +746,27 @@ export default function App() {
           <button type="button" className="ghost" onClick={() => void exportTweetText()}>
             导出推文
           </button>
+          <label className="export-res">
+            分辨率
+            <select
+              aria-label="导出分辨率"
+              value={exportResolution}
+              onChange={(e) => {
+                const next = e.target.value as ExportResolutionId
+                setExportResolution(next)
+                saveExportResolution(next)
+              }}
+            >
+              {EXPORT_RESOLUTIONS.map((item) => {
+                const size = exportPixelSize(layout.width, layout.height, item.id)
+                return (
+                  <option key={item.id} value={item.id}>
+                    {item.label} {size.width}×{size.height}
+                  </option>
+                )
+              })}
+            </select>
+          </label>
           <button type="button" className="ghost" onClick={() => void exportEnglishPng()} disabled={busy}>
             导出英文 PNG
           </button>
