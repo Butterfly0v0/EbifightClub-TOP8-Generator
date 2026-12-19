@@ -72,6 +72,9 @@ export type BuiltInLayoutId =
   | 'animefgc'
   | 'ebifc'
   | 'prism'
+  | 'gild'
+  | 'ember'
+  | 'frost'
 
 export type LayoutId = BuiltInLayoutId | 'custom'
 
@@ -87,6 +90,9 @@ export type HeaderStyleId =
   | 'animefgc'
   | 'ebifc'
   | 'prism'
+  | 'gild'
+  | 'ember'
+  | 'frost'
 
 /** 副选角色展示方式 */
 export type ExtraCharStyleId = 'bottomRow' | 'sideStack' | 'custom'
@@ -352,7 +358,16 @@ export type LayoutSlot = {
   textLayout?: SlotTextLayout
 }
 
-export type LayoutTheme = 'default' | 'tokon' | 'paragon' | 'animefgc' | 'ebifc' | 'prism'
+export type LayoutTheme =
+  | 'default'
+  | 'tokon'
+  | 'paragon'
+  | 'animefgc'
+  | 'ebifc'
+  | 'prism'
+  | 'gild'
+  | 'ember'
+  | 'frost'
 
 /** 标题栏 / 选手框文字：内置主题绘制 或 自定义文字框 */
 export type LayoutTextRenderMode = 'theme' | 'custom'

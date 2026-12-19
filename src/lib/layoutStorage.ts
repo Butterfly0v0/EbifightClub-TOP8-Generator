@@ -35,7 +35,10 @@ function normalizeHeader(raw: Partial<HeaderRegion> | undefined, styleId?: strin
       styleId === 'paragon' ||
       styleId === 'animefgc' ||
       styleId === 'ebifc' ||
-      styleId === 'prism'
+      styleId === 'prism' ||
+      styleId === 'gild' ||
+      styleId === 'ember' ||
+      styleId === 'frost'
       ? styleId
       : 'compact',
   )
@@ -134,7 +137,13 @@ export function normalizeCustomLayout(raw: unknown): CustomLayoutDef | null {
               ? 'ebifc'
               : o.theme === 'prism'
                 ? 'prism'
-                : undefined,
+                : o.theme === 'gild'
+                  ? 'gild'
+                  : o.theme === 'ember'
+                    ? 'ember'
+                    : o.theme === 'frost'
+                      ? 'frost'
+                      : undefined,
     recommendedHeaderStyleId:
       o.recommendedHeaderStyleId === 'banner' ||
       o.recommendedHeaderStyleId === 'hero' ||
@@ -143,7 +152,10 @@ export function normalizeCustomLayout(raw: unknown): CustomLayoutDef | null {
       o.recommendedHeaderStyleId === 'paragon' ||
       o.recommendedHeaderStyleId === 'animefgc' ||
       o.recommendedHeaderStyleId === 'ebifc' ||
-      o.recommendedHeaderStyleId === 'prism'
+      o.recommendedHeaderStyleId === 'prism' ||
+      o.recommendedHeaderStyleId === 'gild' ||
+      o.recommendedHeaderStyleId === 'ember' ||
+      o.recommendedHeaderStyleId === 'frost'
         ? o.recommendedHeaderStyleId
         : undefined,
     recommendedExtraCharStyleId:
@@ -173,6 +185,9 @@ export function normalizeCustomLayout(raw: unknown): CustomLayoutDef | null {
       o.headerStyleId === 'animefgc' ||
       o.headerStyleId === 'ebifc' ||
       o.headerStyleId === 'prism' ||
+      o.headerStyleId === 'gild' ||
+      o.headerStyleId === 'ember' ||
+      o.headerStyleId === 'frost' ||
       o.headerStyleId === 'compact'
         ? o.headerStyleId
         : undefined,
@@ -223,7 +238,10 @@ export function normalizeCustomLayout(raw: unknown): CustomLayoutDef | null {
       o.basedOn === 'paragon' ||
       o.basedOn === 'animefgc' ||
       o.basedOn === 'ebifc' ||
-      o.basedOn === 'prism'
+      o.basedOn === 'prism' ||
+      o.basedOn === 'gild' ||
+      o.basedOn === 'ember' ||
+      o.basedOn === 'frost'
         ? o.basedOn
         : undefined,
     createdAt: typeof o.createdAt === 'string' ? o.createdAt : new Date().toISOString(),

@@ -44,7 +44,7 @@ npm run desktop
 ## 主要功能
 
 - **游戏 / 素材包**：从 StreamHelperAssets 读取游戏列表；`full` 一般为全身立绘，适合 TOP8。
-- **布局**：内置 `classic` / `podium` / `squares` / `tokon` / `paragon` / `animefgc` / `ebifc` / `prism`；另有社区布局文件（`public/user-assets/*.layout.json`）。可在 **布局编辑器** 中拖拽槽位、框体、标题等，导出 / 导入布局 JSON。
+- **布局**：内置 `classic` / `podium` / `squares` / `tokon` / `paragon` / `animefgc` / `ebifc` / `prism` / `gild` / `ember` / `frost`；另有社区布局文件（`public/user-assets/*.layout.json`）。可在 **布局编辑器** 中拖拽槽位、框体、标题等，导出 / 导入布局 JSON。
 - **背景与品牌**：上传背景图并调节暗化；可放 Logo；未上传时用纯色背景。
 - **自定义立绘**：每位选手主选 / 副选可上传本地图（优先于素材包）；主选之外最多 12 个副选，以小图标显示。
 - **字体与主题**：标题 / 选手名 / 名次字体可选；框体样式、强调色等可调。
@@ -89,7 +89,7 @@ curl -X POST http://localhost:5173/api/v1/top8/render-from-url \
 | POST | `/api/v1/top8/import` | 只导入名次 JSON，不渲染 |
 | POST | `/api/v1/top8/render` | 手动选手数据 → PNG |
 
-`layoutId` 可选：`classic`、`podium`、`squares`、`tokon`、`paragon`、`animefgc`、`ebifc`、`prism`、`custom`。
+`layoutId` 可选：`classic`、`podium`、`squares`、`tokon`、`paragon`、`animefgc`、`ebifc`、`prism`、`gild`、`ember`、`frost`、`custom`。
 
 支持 start.gg、Challonge、parry.gg。完整字段、鉴权与故障排查见 **[docs/API.md](docs/API.md)**。
 

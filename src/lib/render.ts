@@ -42,6 +42,12 @@ import { DEFAULT_HEADER_BG } from './headers'
 import { characterUrl, gameLogoUrl, loadImage } from './assets'
 import { effectivePosterSettings, resolveLayoutTextModes } from './layoutDefaults'
 import { effectiveThemeConfig, THEME_CONFIG_DEFAULTS } from './themeConfig'
+import {
+  isMosaicTheme,
+  mosaicArtBox,
+  mosaicBarHeight,
+  type MosaicThemeId,
+} from './mosaicThemes'
 import { drawHeader, drawCreditsFromLayout } from './headers'
 import {
   drawLayoutTextBox,
@@ -1588,6 +1594,312 @@ function renderAnimefgcPlayerSlot(
   }
 }
 
+function mosaicPlaceColor(theme: MosaicThemeId, place: number, accent: string): string {
+  if (place === 1) {
+    if (theme === 'ember') return '#ff4d3a'
+    if (theme === 'frost') return '#5ec8e6'
+    return '#e2b34a'
+  }
+  if (place === 2) return theme === 'ember' ? '#ffc14a' : '#d7dde6'
+  if (place === 3) return '#d4894a'
+  return accent
+}
+
+function drawCornerMarks(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: string,
+  len: number,
+  width: number,
+) {
+  ctx.save()
+  ctx.strokeStyle = color
+  ctx.lineWidth = width
+  ctx.lineCap = 'square'
+  const pts: [number, number, number, number][] = [
+    [x, y, 1, 1],
+    [x + w, y, -1, 1],
+    [x, y + h, 1, -1],
+    [x + w, y + h, -1, -1],
+  ]
+  for (const [cx, cy, sx, sy] of pts) {
+    ctx.beginPath()
+    ctx.moveTo(cx, cy + sy * len)
+    ctx.lineTo(cx, cy)
+    ctx.lineTo(cx + sx * len, cy)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+function drawMosaicBackdrop(
+  ctx: CanvasRenderingContext2D,
+  theme: MosaicThemeId,
+  width: number,
+  height: number,
+) {
+  ctx.save()
+  const glow =
+    theme === 'ember'
+      ? { x: 420, y: 460, c0: 'rgba(255,77,58,0.22)', c1: 'rgba(18,6,10,0)' }
+      : theme === 'frost'
+        ? { x: 400, y: 480, c0: 'rgba(94,200,230,0.16)', c1: 'rgba(12,16,22,0)' }
+        : { x: 430, y: 420, c0: 'rgba(226,179,74,0.2)', c1: 'rgba(7,6,10,0)' }
+  const g = ctx.createRadialGradient(glow.x, glow.y, 40, glow.x, glow.y, 720)
+  g.addColorStop(0, glow.c0)
+  g.addColorStop(1, glow.c1)
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, width, height)
+  ctx.restore()
+}
+
+function renderMosaicPlayerSlot(
+  ctx: CanvasRenderingContext2D,
+  slot: LayoutSlot,
+  player: PlayerSlot,
+  doc: Top8Doc,
+  pack: PackConfig | null,
+  images: Map<string, HTMLImageElement>,
+  charNames: Map<string, string>,
+  accentRgb: [number, number, number],
+  theme: MosaicThemeId,
+) {
+  const place = player.placement
+  const accent = `rgb(${accentRgb[0]},${accentRgb[1]},${accentRgb[2]})`
+  const mark = mosaicPlaceColor(theme, place, accent)
+  const hero = slot.playerIndex === 0
+  const barH = Math.min(mosaicBarHeight(theme, slot.playerIndex), slot.h - 36)
+  const art = mosaicArtBox(theme, slot)
+  const playerFont = doc.playerFontId
+  const rankFont = doc.rankFontId
+  const tc = effectiveThemeConfig(doc)
+  const boxStyle = slot.boxStyle ?? doc.defaultBoxStyle
+  const team = teamMembersForRender(doc, player)
+  const extras = team ? [] : extraCharactersForRender(player)
+  const label = rankLabel(place)
+  const heroBar = theme === 'ember' ? '#ff4d3a' : theme === 'frost' ? '#f4f7fb' : '#e2b34a'
+  const heroInk = theme === 'frost' ? '#101820' : theme === 'ember' ? '#fff6f2' : '#1a1206'
+  const card = theme === 'ember' ? '#1a0c10' : theme === 'frost' ? '#121820' : '#140f0a'
+
+  ctx.save()
+  ctx.shadowColor = 'rgba(0,0,0,0.35)'
+  ctx.shadowBlur = hero ? 14 : 6
+  ctx.shadowOffsetY = 2
+  roundRect(ctx, slot.x, slot.y, slot.w, slot.h, slot.radius)
+  ctx.fillStyle = card
+  ctx.fill()
+  ctx.restore()
+
+  ctx.save()
+  roundRect(ctx, slot.x, slot.y, slot.w, slot.h, slot.radius)
+  ctx.clip()
+
+  const boxAlpha = Math.min(1, Math.max(0, doc.playerBoxOpacity ?? 1))
+  if (boxAlpha > 0) {
+    ctx.fillStyle = resolveBoxFill(place, doc, boxStyle, boxAlpha)
+    ctx.fillRect(art.x, art.y, art.w, art.h)
+  }
+  const main = player.characters[0]
+  let artImg = images.get(`${slot.playerIndex}:0`)
+  let portrait = main
+  let extraStart = 0
+  if (!team && main?.customImageDataUrl && !artImg && extras[0]) {
+    const fallback = images.get(`${slot.playerIndex}:1`)
+    if (fallback) {
+      artImg = fallback
+      portrait = extras[0]
+      extraStart = 1
+    }
+  }
+  const boost = (hero ? 1.06 : 1) * tc.slotArtBoost
+  if (team) {
+    drawTeamPortraits(ctx, art, slot, team, pack, images, doc, boost, tc.artCoverMultiplier, slot.focusX, slot.focusY)
+  } else if (artImg && hasCharArt(portrait)) {
+    drawCharacterInRect(
+      ctx,
+      artImg,
+      art,
+      slot.focusX,
+      slot.focusY,
+      resolvePickEyes(portrait, pack, artImg),
+      combinedArtScale(portrait?.artScale, doc.globalArtScale) * boost,
+      tc.artCoverMultiplier,
+    )
+  } else if (!team) {
+    const wash = ctx.createLinearGradient(art.x, art.y, art.x + art.w * 0.2, art.y + art.h)
+    const washTop =
+      theme === 'ember'
+        ? 'rgba(255,77,58,0.2)'
+        : theme === 'frost'
+          ? 'rgba(94,200,230,0.16)'
+          : 'rgba(226,179,74,0.18)'
+    wash.addColorStop(0, washTop)
+    wash.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = wash
+    ctx.fillRect(art.x, art.y, art.w, art.h)
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(art.x, art.y, art.w, art.h)
+    ctx.clip()
+    ctx.fillStyle = hero ? washTop : 'rgba(255,255,255,0.08)'
+    ctx.font = canvasFont(Math.min(art.w * 0.78, art.h * 0.46), rankFont, '800', 'bebas')
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'bottom'
+    ctx.fillText(label, art.x - art.w * 0.04, art.y + art.h + art.h * 0.04)
+    ctx.restore()
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+  }
+  const veilH = Math.min(48, art.h * 0.22)
+  const veil = ctx.createLinearGradient(art.x, art.y + art.h - veilH, art.x, art.y + art.h)
+  veil.addColorStop(0, 'rgba(0,0,0,0)')
+  veil.addColorStop(1, 'rgba(0,0,0,0.55)')
+  ctx.fillStyle = veil
+  ctx.fillRect(art.x, art.y + art.h - veilH, art.w, veilH)
+
+  const visibleExtras = extras.slice(extraStart)
+  if (visibleExtras.length > 0 && art.w > 80 && art.h > 64) {
+    const gap = 4
+    const pad = 8
+    let thumb = hero ? 42 : 28
+    const maxW = art.w * 0.55
+    if (visibleExtras.length * thumb + (visibleExtras.length - 1) * gap > maxW) {
+      thumb = Math.floor((maxW - (visibleExtras.length - 1) * gap) / visibleExtras.length)
+    }
+    if (thumb >= 18) {
+      let tx = art.x + art.w - pad - (visibleExtras.length * thumb + (visibleExtras.length - 1) * gap)
+      const ty = art.y + art.h - pad - thumb
+      visibleExtras.forEach((pick, i) => {
+        const img = images.get(`${slot.playerIndex}:${i + 1 + extraStart}`)
+        ctx.save()
+        roundRect(ctx, tx, ty, thumb, thumb, 4)
+        ctx.fillStyle = '#0a0a0c'
+        ctx.fill()
+        ctx.clip()
+        if (img) {
+          drawFaceThumb(ctx, img, tx, ty, thumb, resolvePickEyes(pick, pack, img), combinedArtScale(pick.artScale, doc.globalArtScale))
+        }
+        ctx.restore()
+        ctx.save()
+        roundRect(ctx, tx, ty, thumb, thumb, 4)
+        ctx.strokeStyle = mark
+        ctx.lineWidth = 1.5
+        ctx.stroke()
+        ctx.restore()
+        tx += thumb + gap
+      })
+    }
+  } else if (team && art.h >= 180) {
+    drawTeamMemberLabels(ctx, art, team, playerFont, 8)
+  }
+
+  const barY = slot.y + art.h
+  ctx.fillStyle = hero ? heroBar : '#0c0c10'
+  ctx.fillRect(slot.x, barY, slot.w, barH)
+  if (!hero) {
+    ctx.fillStyle = mark
+    ctx.fillRect(slot.x, barY, 6, barH)
+  }
+
+  const name = displayName(player)
+  const handle = formatTwitterHandle(player)
+  const roster = (
+    doc.showExtraCharNames !== false ? characterLine(player, charNames, doc.teamMode) : ''
+  )
+    .split(' · ')
+    .map((part) => part.trim())
+    .filter((part) => part && part.toLowerCase() !== 'custom')
+    .join(' · ')
+  const textX = slot.x + (hero ? 18 : 16)
+  const textW = slot.w - (hero ? 36 : 28)
+  const nameSize = Math.min(slot.nameSize, hero ? 36 : barH - 16)
+  if (hero && handle && barH >= 64) {
+    const ns = fitText(ctx, name, textW, nameSize, '800', playerFont)
+    ctx.font = canvasFont(ns, playerFont, '800')
+    ctx.fillStyle = heroInk
+    ctx.textBaseline = 'top'
+    ctx.fillText(name, textX, barY + 10)
+    const secondary = handle
+    const ss = fitText(ctx, secondary, textW, 14, '600', playerFont)
+    ctx.font = canvasFont(ss, playerFont, '600')
+    ctx.fillStyle = theme === 'ember' ? 'rgba(255,246,242,0.82)' : theme === 'frost' ? '#3d4a5c' : '#5c4a28'
+    ctx.fillText(secondary, textX, barY + 12 + ns)
+  } else {
+    const line = name
+    const ns = fitText(ctx, line, textW - (hero ? 0 : 64), nameSize, '800', playerFont)
+    ctx.textBaseline = 'middle'
+    if (!hero) {
+      const rs = fitText(ctx, label, 56, Math.min(slot.placeSize, barH - 14), '800', rankFont, 'bebas')
+      ctx.font = canvasFont(rs, rankFont, '800', 'bebas')
+      ctx.fillStyle = mark
+      ctx.fillText(label, textX, barY + barH / 2 + 1)
+      const rankW = ctx.measureText(label).width
+      ctx.font = canvasFont(ns, playerFont, '800')
+      ctx.fillStyle = '#f6f3ee'
+      ctx.fillText(name, textX + rankW + 10, barY + barH / 2 + 1)
+    } else if (roster && barH >= 64) {
+      const ns = fitText(ctx, name, textW, nameSize, '800', playerFont)
+      ctx.font = canvasFont(ns, playerFont, '800')
+      ctx.fillStyle = heroInk
+      ctx.textBaseline = 'top'
+      ctx.fillText(name, textX, barY + 10)
+      const ss = fitText(ctx, roster, textW, 14, '600', playerFont)
+      ctx.font = canvasFont(ss, playerFont, '600')
+      ctx.fillStyle = theme === 'frost' ? '#3d4a5c' : '#5c4a28'
+      ctx.fillText(roster, textX, barY + 12 + ns)
+    } else {
+      ctx.font = canvasFont(ns, playerFont, '800')
+      ctx.fillStyle = heroInk
+      ctx.fillText(name, textX, barY + barH / 2 + 1)
+    }
+  }
+  ctx.textBaseline = 'alphabetic'
+  ctx.restore()
+
+  if (hero) {
+    const badgeSize = Math.min(slot.placeSize, 32)
+    const fitted = fitText(ctx, label, 150, badgeSize, '800', rankFont, 'bebas')
+    ctx.font = canvasFont(fitted, rankFont, '800', 'bebas')
+    const tw = ctx.measureText(label).width
+    const bw = tw + 22
+    const bh = fitted + 10
+    const bx = slot.x + 14
+    const by = slot.y + 14
+    roundRect(ctx, bx, by, bw, bh, 6)
+    ctx.fillStyle = heroBar
+    ctx.fill()
+    ctx.fillStyle = heroInk
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(label, bx + bw / 2, by + bh / 2 + 1)
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+  }
+
+  const frame = hero
+    ? { color: heroBar, width: 4 }
+    : slot.playerIndex === 1
+      ? { color: '#e8edf2', width: 2.5 }
+      : slot.playerIndex === 2
+        ? { color: '#d4894a', width: 2 }
+        : { color: `rgba(${accentRgb[0]},${accentRgb[1]},${accentRgb[2]},0.5)`, width: 1.25 }
+  ctx.save()
+  roundRect(ctx, slot.x, slot.y, slot.w, slot.h, slot.radius)
+  ctx.strokeStyle = frame.color
+  ctx.lineWidth = frame.width
+  ctx.stroke()
+  ctx.restore()
+
+  if (hero && theme !== 'frost') {
+    const len = Math.min(72, slot.w * 0.08, slot.h * 0.08)
+    drawCornerMarks(ctx, slot.x + 6, slot.y + 6, slot.w - 12, slot.h - 12, theme === 'ember' ? '#ffc14a' : '#fff4cc', len, 3)
+  }
+}
+
+
 function renderPlayerSlot(
   ctx: CanvasRenderingContext2D,
   slot: LayoutSlot,
@@ -1622,6 +1934,11 @@ function renderPlayerSlot(
 
   if (layoutTheme === 'prism') {
     renderPrismPlayerSlot(ctx, slot, player, pack, images, doc, charNames, accentRgb)
+    return
+  }
+
+  if (isMosaicTheme(layoutTheme)) {
+    renderMosaicPlayerSlot(ctx, slot, player, doc, pack, images, charNames, accentRgb, layoutTheme)
     return
   }
 
@@ -2047,7 +2364,8 @@ export function renderTop8(
     layout.theme === 'paragon' ||
     layout.theme === 'animefgc' ||
     layout.theme === 'ebifc' ||
-    layout.theme === 'prism'
+    layout.theme === 'prism' ||
+    isMosaicTheme(layout.theme)
   if (!bg && !plainBg) {
     ctx.strokeStyle = `rgba(${ar},${ag},${ab},0.08)`
     ctx.lineWidth = 1
@@ -2064,7 +2382,9 @@ export function renderTop8(
   if (!bg && layout.theme === 'prism') {
     drawPrismBackdrop(ctx, width, height, [ar, ag, ab])
   }
-
+  if (!bg && isMosaicTheme(layout.theme)) {
+    drawMosaicBackdrop(ctx, layout.theme, width, height)
+  }
   const isAnimefgc = layout.theme === 'animefgc'
   const isPrism = layout.theme === 'prism'
   const textModes = resolveLayoutTextModes(doc)

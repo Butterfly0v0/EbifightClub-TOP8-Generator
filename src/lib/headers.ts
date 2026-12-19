@@ -86,6 +86,27 @@ export const HEADER_STYLES: Record<HeaderStyleId, HeaderStyle> = {
     contentTop: 80,
     contentBottom: 1052,
   },
+  gild: {
+    id: 'gild',
+    name: '金格底栏',
+    description: '全宽底栏：大号 TOP 8 + 赛事名，格子铺在上方，搭配金格布局',
+    contentTop: 16,
+    contentBottom: 916,
+  },
+  ember: {
+    id: 'ember',
+    name: '赤焰顶栏',
+    description: '矮顶栏：红线压底，把高度留给方格，搭配赤焰布局',
+    contentTop: 60,
+    contentBottom: 1040,
+  },
+  frost: {
+    id: 'frost',
+    name: '霜格顶栏',
+    description: '矮顶栏：冰线压底，下方是圆角方格，搭配霜格布局',
+    contentTop: 62,
+    contentBottom: 1040,
+  },
 }
 
 export const HEADER_STYLE_LIST = Object.values(HEADER_STYLES)
@@ -182,6 +203,39 @@ export function defaultHeaderRegion(styleId: HeaderStyleId, width = 1920): Heade
         h: 96,
         backgroundOpacity: 0,
         backgroundColor: '#08061a',
+        borderRadius: 0,
+        accentBarHeight: 0,
+      }
+    case 'gild':
+      return {
+        x: 0,
+        y: 932,
+        w: width,
+        h: 148,
+        backgroundOpacity: 0,
+        backgroundColor: '#0c0a08',
+        borderRadius: 0,
+        accentBarHeight: 0,
+      }
+    case 'ember':
+      return {
+        x: 0,
+        y: 0,
+        w: width,
+        h: 52,
+        backgroundOpacity: 0,
+        backgroundColor: '#14080c',
+        borderRadius: 0,
+        accentBarHeight: 0,
+      }
+    case 'frost':
+      return {
+        x: 0,
+        y: 0,
+        w: width,
+        h: 52,
+        backgroundOpacity: 0,
+        backgroundColor: '#0e141c',
         borderRadius: 0,
         accentBarHeight: 0,
       }
@@ -815,6 +869,123 @@ function drawPrismHeader(h: HeaderDrawContext) {
   ctx.textBaseline = 'alphabetic'
 }
 
+function drawMosaicTopHeader(
+  h: HeaderDrawContext,
+  opts: { bg: string; line: string; title: string; meta: string },
+) {
+  const regionH = 52
+  const { ctx, doc, customLogo, gameLogo } = h
+  const locale = doc.posterLocale ?? 'zh'
+  const titleFontId = doc.titleFontId
+  const rankFontId = doc.rankFontId
+  ctx.fillStyle = opts.bg
+  ctx.fillRect(0, 0, h.width, regionH)
+  ctx.fillStyle = opts.line
+  ctx.fillRect(0, regionH - 3, h.width, 3)
+
+  let right = h.width - 16
+  if (customLogo) {
+    const fit = fitImageSize(customLogo, 88, 36)
+    ctx.drawImage(customLogo, right - fit.w, (regionH - fit.h) / 2 - 1, fit.w, fit.h)
+    right -= fit.w + 12
+  }
+  if (gameLogo) {
+    const fit = fitImageSize(gameLogo, 168, 34)
+    ctx.drawImage(gameLogo, right - fit.w, (regionH - fit.h) / 2 - 1, fit.w, fit.h)
+    right -= fit.w + 16
+  }
+
+  ctx.font = canvasFont(28, rankFontId, '800', 'bebas')
+  ctx.fillStyle = opts.line
+  ctx.textBaseline = 'middle'
+  ctx.fillText('TOP 8', 18, regionH / 2 - 1)
+  const titleX = 18 + ctx.measureText('TOP 8').width + 16
+  const meta = [doc.subtitle, formatEntrants(doc.numEntrants, locale, doc.teamMode), doc.date]
+    .filter(Boolean)
+    .join('  ·  ')
+  ctx.font = canvasFont(14, titleFontId, '600')
+  const metaW = meta ? Math.min(340, ctx.measureText(meta).width) : 0
+  const titleMax = Math.max(160, right - titleX - (metaW ? metaW + 20 : 0))
+  const title = doc.tournamentName || 'EbifightClub TOP 8'
+  const titleSize = fitText(ctx, title, titleMax, 22, '800', titleFontId)
+  ctx.fillStyle = opts.title
+  ctx.font = canvasFont(titleSize, titleFontId, '800')
+  ctx.fillText(title, titleX, regionH / 2 - 1)
+  if (meta) {
+    ctx.fillStyle = opts.meta
+    const metaSize = fitText(ctx, meta, metaW || 280, 14, '600', titleFontId)
+    ctx.font = canvasFont(metaSize, titleFontId, '600')
+    ctx.textAlign = 'right'
+    ctx.fillText(meta, right, regionH / 2 - 1)
+    ctx.textAlign = 'left'
+  }
+  ctx.textBaseline = 'alphabetic'
+}
+
+function drawGildHeader(h: HeaderDrawContext) {
+  const y = 932
+  const regionH = 148
+  const { ctx, doc, customLogo, gameLogo } = h
+  const locale = doc.posterLocale ?? 'zh'
+  const titleFontId = doc.titleFontId
+  const rankFontId = doc.rankFontId
+  ctx.fillStyle = '#0c0a08'
+  ctx.fillRect(0, y, h.width, regionH)
+  ctx.fillStyle = '#e2b34a'
+  ctx.fillRect(0, y, h.width, 3)
+
+  let right = h.width - 28
+  if (customLogo) {
+    const fit = fitImageSize(customLogo, 96, 72)
+    ctx.drawImage(customLogo, right - fit.w, y + 28, fit.w, fit.h)
+    right -= fit.w + 14
+  }
+  if (gameLogo) {
+    const fit = fitImageSize(gameLogo, 240, 64)
+    ctx.drawImage(gameLogo, right - fit.w, y + 36, fit.w, fit.h)
+    right -= fit.w + 20
+  }
+
+  ctx.font = canvasFont(78, rankFontId, '800', 'bebas')
+  ctx.fillStyle = '#e2b34a'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('TOP 8', 28, y + 62)
+  const titleX = 28 + ctx.measureText('TOP 8').width + 24
+  const titleMax = Math.max(200, right - titleX)
+  const title = doc.tournamentName || 'EbifightClub TOP 8'
+  const titleSize = fitText(ctx, title, titleMax, 32, '800', titleFontId)
+  ctx.fillStyle = '#f6f1e6'
+  ctx.font = canvasFont(titleSize, titleFontId, '800')
+  ctx.textBaseline = 'top'
+  ctx.fillText(title, titleX, y + 36)
+  const meta = [doc.subtitle, formatEntrants(doc.numEntrants, locale, doc.teamMode), doc.date]
+    .filter(Boolean)
+    .join('   ·   ')
+  ctx.fillStyle = '#c4b39a'
+  const metaSize = fitText(ctx, meta || 'TOP 8', titleMax, 16, '600', titleFontId)
+  ctx.font = canvasFont(metaSize, titleFontId, '600')
+  ctx.fillText(meta || 'TOP 8', titleX, y + 36 + titleSize + 8)
+  ctx.textBaseline = 'alphabetic'
+}
+
+function drawEmberHeader(h: HeaderDrawContext) {
+  drawMosaicTopHeader(h, {
+    bg: '#14080c',
+    line: '#ff4d3a',
+    title: '#fff6f2',
+    meta: '#e7b2a8',
+  })
+}
+
+function drawFrostHeader(h: HeaderDrawContext) {
+  drawMosaicTopHeader(h, {
+    bg: '#0e141c',
+    line: '#5ec8e6',
+    title: '#f4f7fb',
+    meta: '#b7c5d1',
+  })
+}
+
 function drawHeaderFromLayout(
   h: HeaderDrawContext,
   headerTexts: HeaderLayoutTexts,
@@ -923,6 +1094,15 @@ export function drawHeader(
       break
     case 'prism':
       drawPrismHeader(h)
+      break
+    case 'gild':
+      drawGildHeader(h)
+      break
+    case 'ember':
+      drawEmberHeader(h)
+      break
+    case 'frost':
+      drawFrostHeader(h)
       break
     default:
       drawCompactHeader(h)

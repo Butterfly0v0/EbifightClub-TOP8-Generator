@@ -250,6 +250,135 @@ export const LAYOUTS: Record<BuiltInLayoutId, Layout> = {
     recommendedShowExtraCharNames: true,
     slots: prismLayout(),
   },
+  gild: {
+    id: 'gild',
+    name: '金格 TOP8',
+    description: '斗魂式铺满：冠军加宽并压过右上，2 名宽于 3/4 名，5–8 名贴底。金名条只留给冠军',
+    width: W,
+    height: H,
+    header: { x: 0, y: 932, w: W, h: 148 },
+    theme: 'gild',
+    recommendedHeaderStyleId: 'gild',
+    recommendedExtraCharStyleId: 'bottomRow',
+    recommendedPlayerIdStyleId: 'overlay',
+    recommendedTitleFontId: 'noto-sans',
+    recommendedPlayerFontId: 'noto-sans',
+    recommendedRankFontId: 'bebas',
+    recommendedAccent: '#e2b34a',
+    recommendedBackground: '#07060a',
+    recommendedBackgroundDim: 0.5,
+    recommendedDefaultBoxStyle: {
+      theme: 'minimal',
+      fillColor: '#140f0a',
+      fillOpacity: 1,
+      borderWidth: 0,
+    },
+    recommendedPlayerBoxOpacity: 1,
+    recommendedGlobalArtScale: 1.08,
+    recommendedShowCredits: true,
+    recommendedShowExtraCharNames: true,
+    slots: gildLayout(),
+  },
+  ember: {
+    id: 'ember',
+    name: '赤焰 TOP8',
+    description: '方格式细缝贴边：左冠军大幅，右上 2–4 名、右下 5–8 名。冠军红金角标，名条很短',
+    width: W,
+    height: H,
+    header: { x: 0, y: 0, w: W, h: 52 },
+    theme: 'ember',
+    recommendedHeaderStyleId: 'ember',
+    recommendedExtraCharStyleId: 'bottomRow',
+    recommendedPlayerIdStyleId: 'overlay',
+    recommendedTitleFontId: 'noto-sans',
+    recommendedPlayerFontId: 'noto-sans',
+    recommendedRankFontId: 'bebas',
+    recommendedAccent: '#ff4d3a',
+    recommendedBackground: '#12060a',
+    recommendedBackgroundDim: 0.48,
+    recommendedDefaultBoxStyle: {
+      theme: 'minimal',
+      fillColor: '#1a0c10',
+      fillOpacity: 1,
+      borderWidth: 0,
+    },
+    recommendedPlayerBoxOpacity: 1,
+    recommendedGlobalArtScale: 1.08,
+    recommendedShowCredits: true,
+    recommendedShowExtraCharNames: true,
+    slots: emberLayout(),
+  },
+  frost: {
+    id: 'frost',
+    name: '霜格 TOP8',
+    description: '方格分格：留出细缝和圆角，冠军用浅色名条从深色格子里跳出来，其余仍是短名条',
+    width: W,
+    height: H,
+    header: { x: 0, y: 0, w: W, h: 52 },
+    theme: 'frost',
+    recommendedHeaderStyleId: 'frost',
+    recommendedExtraCharStyleId: 'bottomRow',
+    recommendedPlayerIdStyleId: 'overlay',
+    recommendedTitleFontId: 'noto-sans',
+    recommendedPlayerFontId: 'noto-sans',
+    recommendedRankFontId: 'bebas',
+    recommendedAccent: '#5ec8e6',
+    recommendedBackground: '#0c1016',
+    recommendedBackgroundDim: 0.46,
+    recommendedDefaultBoxStyle: {
+      theme: 'minimal',
+      fillColor: '#121820',
+      fillOpacity: 1,
+      borderWidth: 0,
+    },
+    recommendedPlayerBoxOpacity: 1,
+    recommendedGlobalArtScale: 1.06,
+    recommendedShowCredits: true,
+    recommendedShowExtraCharNames: true,
+    slots: frostLayout(),
+  },
+}
+
+/** 金格：冠军加宽，2 名宽于 3/4 名，底栏标题，铺到画面边缘 */
+function gildLayout(): Layout['slots'] {
+  return [
+    slot(0, 16, 16, 820, 900, 0.48, 0.3, 40, 34, 0),
+    slot(1, 846, 16, 460, 520, 0.5, 0.3, 26, 26, 0),
+    slot(2, 1316, 16, 289, 520, 0.5, 0.3, 22, 22, 0),
+    slot(3, 1615, 16, 289, 520, 0.5, 0.3, 22, 22, 0),
+    slot(4, 846, 546, 257, 370, 0.5, 0.28, 18, 18, 0),
+    slot(5, 1113, 546, 257, 370, 0.5, 0.28, 18, 18, 0),
+    slot(6, 1380, 546, 257, 370, 0.5, 0.28, 18, 18, 0),
+    slot(7, 1647, 546, 257, 370, 0.5, 0.28, 18, 18, 0),
+  ]
+}
+
+/** 赤焰：贴边细缝，左冠军大幅，右上三格、右下四格 */
+function emberLayout(): Layout['slots'] {
+  return [
+    slot(0, 0, 60, 864, 980, 0.48, 0.3, 36, 32, 0),
+    slot(1, 872, 60, 344, 588, 0.5, 0.3, 22, 22, 0),
+    slot(2, 1224, 60, 344, 588, 0.5, 0.3, 22, 22, 0),
+    slot(3, 1576, 60, 344, 588, 0.5, 0.3, 22, 22, 0),
+    slot(4, 872, 656, 256, 384, 0.5, 0.28, 18, 16, 0),
+    slot(5, 1136, 656, 256, 384, 0.5, 0.28, 18, 16, 0),
+    slot(6, 1400, 656, 256, 384, 0.5, 0.28, 18, 16, 0),
+    slot(7, 1664, 656, 256, 384, 0.5, 0.28, 18, 16, 0),
+  ]
+}
+
+/** 霜格：细缝圆角分格，结构同方格（左冠军 + 右上三 + 右下四） */
+function frostLayout(): Layout['slots'] {
+  return [
+    slot(0, 14, 62, 752, 978, 0.48, 0.3, 34, 30, 16),
+    slot(1, 776, 62, 370, 560, 0.5, 0.3, 22, 20, 12),
+    slot(2, 1156, 62, 370, 560, 0.5, 0.3, 22, 20, 12),
+    slot(3, 1536, 62, 370, 560, 0.5, 0.3, 22, 20, 12),
+    slot(4, 776, 632, 275, 408, 0.5, 0.28, 18, 16, 12),
+    slot(5, 1061, 632, 275, 408, 0.5, 0.28, 18, 16, 12),
+    slot(6, 1346, 632, 275, 408, 0.5, 0.28, 18, 16, 12),
+    slot(7, 1631, 632, 275, 408, 0.5, 0.28, 18, 16, 12),
+  ]
 }
 
 /** 棱镜：冠军居中加冕，2/3 上侧翼、4/5 下侧翼，6–8 底部横条 */

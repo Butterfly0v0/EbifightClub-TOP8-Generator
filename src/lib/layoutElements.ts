@@ -15,6 +15,7 @@ import type {
   Top8Doc,
 } from '../types'
 import { canvasFont } from './fonts'
+import { isMosaicTheme, mosaicArtBox, mosaicBarHeight } from './mosaicThemes'
 
 export type HeaderTextKey = keyof Omit<HeaderLayoutTexts, 'customLogo' | 'gameLogo' | 'extras'>
 export type HeaderImageKey = 'customLogo' | 'gameLogo'
@@ -346,6 +347,104 @@ export function defaultHeaderTexts(
           color: '#22d3ee',
         }),
       }
+    case 'gild':
+      return {
+        customLogo: img({ x: rw - 28 - 96, y: 28, w: 96, h: 72 }),
+        gameLogo: img({ x: rw - 28 - 96 - 16 - 240, y: 36, w: 240, h: 64 }),
+        top8Label: tb({
+          x: 28,
+          y: 28,
+          w: 280,
+          h: 72,
+          fontSize: 72,
+          fontWeight: '800',
+          color: '#e2b34a',
+        }),
+        tournamentName: tb({
+          x: 330,
+          y: 36,
+          w: Math.max(240, rw - 330 - 420),
+          h: 36,
+          fontSize: 32,
+          fontWeight: '800',
+          color: '#f6f1e6',
+        }),
+        metaLine: tb({
+          x: 330,
+          y: 80,
+          w: Math.max(240, rw - 330 - 420),
+          h: 22,
+          fontSize: 16,
+          fontWeight: '600',
+          color: '#c4b39a',
+        }),
+      }
+    case 'ember':
+      return {
+        customLogo: img({ x: rw - 16 - 88, y: 8, w: 88, h: 36 }),
+        gameLogo: img({ x: rw - 16 - 88 - 12 - 168, y: 8, w: 168, h: 34 }),
+        top8Label: tb({
+          x: 18,
+          y: 10,
+          w: 120,
+          h: 32,
+          fontSize: 28,
+          fontWeight: '800',
+          color: '#ff4d3a',
+        }),
+        tournamentName: tb({
+          x: 150,
+          y: 12,
+          w: Math.max(200, rw * 0.4),
+          h: 28,
+          fontSize: 22,
+          fontWeight: '800',
+          color: '#fff6f2',
+        }),
+        metaLine: tb({
+          x: rw - 520,
+          y: 16,
+          w: 280,
+          h: 20,
+          fontSize: 14,
+          fontWeight: '600',
+          align: 'right',
+          color: '#e7b2a8',
+        }),
+      }
+    case 'frost':
+      return {
+        customLogo: img({ x: rw - 16 - 88, y: 8, w: 88, h: 36 }),
+        gameLogo: img({ x: rw - 16 - 88 - 12 - 168, y: 8, w: 168, h: 34 }),
+        top8Label: tb({
+          x: 18,
+          y: 10,
+          w: 120,
+          h: 32,
+          fontSize: 28,
+          fontWeight: '800',
+          color: '#5ec8e6',
+        }),
+        tournamentName: tb({
+          x: 150,
+          y: 12,
+          w: Math.max(200, rw * 0.4),
+          h: 28,
+          fontSize: 22,
+          fontWeight: '800',
+          color: '#f4f7fb',
+        }),
+        metaLine: tb({
+          x: rw - 520,
+          y: 16,
+          w: 280,
+          h: 20,
+          fontSize: 14,
+          fontWeight: '600',
+          align: 'right',
+          color: '#b7c5d1',
+        }),
+      }
     default:
       return {
         customLogo: img({ x: 22, y: 14, w: 72, h: rh - 28 }),
@@ -518,6 +617,41 @@ export function defaultSlotTextLayout(
         fontSize: 12,
         fontWeight: '500',
         color: '#22d3ee',
+      }),
+    }
+  }
+  if (isMosaicTheme(theme)) {
+    const bar = mosaicBarHeight(theme, slot.playerIndex)
+    const art = mosaicArtBox(theme, slot)
+    const hero = slot.playerIndex === 0
+    const ink = hero && theme === 'frost' ? '#101820' : hero && theme === 'gild' ? '#1a1206' : '#f7f3ea'
+    return {
+      rank: tb({
+        x: 14,
+        y: 12,
+        w: Math.min(140, slot.w - 28),
+        h: slot.placeSize + 6,
+        fontSize: slot.placeSize,
+        fontWeight: '800',
+        color: hero ? '#1a1206' : '#f7f3ea',
+      }),
+      name: tb({
+        x: 16,
+        y: art.h + 8,
+        w: slot.w - 32,
+        h: Math.max(20, bar - 16),
+        fontSize: slot.nameSize,
+        fontWeight: '800',
+        color: ink,
+      }),
+      twitter: tb({
+        x: 16,
+        y: slot.h - 18,
+        w: slot.w - 32,
+        h: 14,
+        fontSize: 12,
+        fontWeight: '600',
+        color: hero && theme !== 'ember' ? '#5c4a28' : 'rgba(247,243,234,0.75)',
       }),
     }
   }

@@ -176,7 +176,10 @@ export function normalizeLoadedDoc(parsed: Partial<Top8Doc>, gameCode: string): 
           layoutIdRaw === 'paragon' ||
           layoutIdRaw === 'animefgc' ||
           layoutIdRaw === 'ebifc' ||
-          layoutIdRaw === 'prism'
+          layoutIdRaw === 'prism' ||
+          layoutIdRaw === 'gild' ||
+          layoutIdRaw === 'ember' ||
+          layoutIdRaw === 'frost'
         ? layoutIdRaw
         : 'classic'
   return {
@@ -196,7 +199,10 @@ export function normalizeLoadedDoc(parsed: Partial<Top8Doc>, gameCode: string): 
         parsed.headerStyleId === 'paragon' ||
         parsed.headerStyleId === 'animefgc' ||
         parsed.headerStyleId === 'ebifc' ||
-        parsed.headerStyleId === 'prism'
+        parsed.headerStyleId === 'prism' ||
+        parsed.headerStyleId === 'gild' ||
+        parsed.headerStyleId === 'ember' ||
+        parsed.headerStyleId === 'frost'
         ? parsed.headerStyleId
         : 'compact',
     extraCharStyleId:

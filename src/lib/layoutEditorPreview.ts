@@ -9,6 +9,7 @@ import {
 import {
   resolveArtHeight,
 } from './extraCharLayout'
+import { isMosaicTheme, mosaicBarHeight } from './mosaicThemes'
 import type { HeaderTextKey, SlotTextKey } from './layoutElements'
 import { resolveHeaderTextContent, resolveTextBoxContent, resolveTextBoxPreview } from './layoutElements'
 import type {
@@ -260,7 +261,9 @@ export function computeSlotArtRect(
         ? slot.h - (place === 1 ? 56 : 44)
         : opts.theme === 'prism'
           ? slot.h - (place === 1 ? 56 : slot.h < 280 ? 34 : 42)
-          : resolveArtHeight(slot, place, opts.playerIdStyleId, hasRoster, opts.playerIdLayout)
+          : isMosaicTheme(opts.theme)
+            ? slot.h - mosaicBarHeight(opts.theme, slot.playerIndex)
+            : resolveArtHeight(slot, place, opts.playerIdStyleId, hasRoster, opts.playerIdLayout)
 
   return {
     x: slot.x,

@@ -53,6 +53,12 @@ export function defaultThemeConfigForTheme(theme?: LayoutTheme): LayoutThemeConf
         artCoverMultiplier: 1.18,
         twitterStripH: 18,
       }
+    case 'gild':
+      return { slotArtBoost: 1.08, artCoverMultiplier: 1.18 }
+    case 'ember':
+      return { slotArtBoost: 1.1, artCoverMultiplier: 1.2 }
+    case 'frost':
+      return { slotArtBoost: 1.06, artCoverMultiplier: 1.16 }
     default:
       return {}
   }
